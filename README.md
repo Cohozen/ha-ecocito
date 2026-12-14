@@ -3,7 +3,7 @@
 Intégration personnalisée [Home Assistant](https://www.home-assistant.io/) pour le portail usager [Ecocito](https://www.ecocito.com/), utilisé par de nombreuses collectivités françaises pour la gestion des déchets : levées de bacs, apports en points d'apport volontaire, passages en déchèterie, équipements, factures.
 
 > [!WARNING]
-> Projet en tout début de développement. L'intégration s'installe, se connecte au portail et récupère les statistiques de l'année en cours, mais **ne crée encore aucune entité**. Les capteurs arriveront dans les prochaines versions.
+> Projet en début de développement : seules les statistiques de levées et d'apports sont lues pour l'instant. Les équipements et les factures viendront ensuite.
 
 ## Installation
 
@@ -32,6 +32,26 @@ Copiez le dossier `custom_components/ha_ecocito` dans le dossier `custom_compone
 Plusieurs comptes peuvent être ajoutés. Si le mot de passe change, Home Assistant propose de le ressaisir sans supprimer l'intégration.
 
 Le domaine de l'intégration est `ha_ecocito`, distinct de celui de l'intégration d'origine (`ecocito`) : les deux peuvent coexister.
+
+## Données
+
+### Capteurs
+
+Chaque compte crée un appareil avec un capteur par type d'événement, compté depuis le 1er janvier :
+
+- levées de bacs, au total et par type de déchet ;
+- apports en points d'apport volontaire, au total et par type de déchet ;
+- passages en déchèterie.
+
+Les types de déchets sont lus sur le portail de votre collectivité. Seuls ceux qui ont au moins un événement dans l'historique du compte ont un capteur. Les données sont relues toutes les 6 heures.
+
+### Historique
+
+Au démarrage, l'intégration remonte l'historique du compte année par année, jusqu'à la première année sans aucun événement. Chaque mois est enregistré dans les statistiques à long terme de Home Assistant, qui ne sont jamais purgées.
+
+Pour l'afficher, ajoutez une carte **Graphique de statistiques** et choisissez les statistiques « Ecocito … », avec une période **Mois** ou **Année** et le type **Variation**.
+
+Les statistiques sont mensuelles : l'historique ne garde pas la date exacte de chaque levée.
 
 ## Confidentialité
 
