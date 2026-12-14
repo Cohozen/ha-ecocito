@@ -12,8 +12,11 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 )
 
 from custom_components.ha_ecocito.api import (
+    MONTHS,
     EcocitoClient,
     normalize_subdomain,
+    parse_materials,
+    parse_monthly_counts,
     year_bounds,
 )
 from custom_components.ha_ecocito.exceptions import (
@@ -22,8 +25,8 @@ from custom_components.ha_ecocito.exceptions import (
     EcocitoError,
 )
 
-from .conftest import MockPortal
-from .const import LOGIN_URL, STATISTICS_PATHS, SUBDOMAIN, USER_INPUT
+from .conftest import HTML_HEADERS, JSON_HEADERS, MockPortal
+from .const import LOGIN_URL, MATERIALS, MATERIALS_PAGE, SUBDOMAIN, USER_INPUT
 
 
 @pytest.mark.parametrize(
@@ -68,6 +71,52 @@ def test_year_bounds_are_utc_dates() -> None:
     assert year_bounds(2026) == ("2026-01-01T00:00:00.000Z", "2026-12-31T23:59:59.000Z")
 
 
+def _months(counts: list[object], names: tuple[str, ...] = MONTHS) -> list[dict]:
+    return [
+        {"Mois": name, "Nombre": count}
+        for name, count in zip(names, counts, strict=False)
+    ]
+
+
+def test_parse_monthly_counts() -> None:
+    """Read the twelve months in order."""
+    counts = list(range(12))
+    assert parse_monthly_counts(_months(counts)) == counts
+
+
+def test_parse_monthly_counts_skips_previous_december() -> None:
+    """Drop the December that a range starting on 31 December adds."""
+    data = [{"Mois": "décembre", "Nombre": 4}, *_months(list(range(12)))]
+    assert parse_monthly_counts(data) == list(range(12))
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        _months([1] * 11),
+        _months([1] * 12, ("january", *MONTHS[1:])),
+        [{"Mois": month} for month in MONTHS],
+        _months(["many"] * 12),
+        {"data": []},
+    ],
+)
+def test_parse_monthly_counts_rejects_other_formats(data: object) -> None:
+    """Fail loudly when the portal changes its answer."""
+    with pytest.raises(EcocitoError):
+        parse_monthly_counts(data)
+
+
+def test_parse_materials() -> None:
+    """Read the material filter without the 'all materials' entry."""
+    assert parse_materials(MATERIALS_PAGE) == MATERIALS
+
+
+def test_parse_materials_without_filter() -> None:
+    """Fail loudly when the page has no material filter."""
+    with pytest.raises(EcocitoError):
+        parse_materials("<html></html>")
+
+
 @pytest.fixture
 async def client(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
@@ -92,19 +141,26 @@ async def test_login_posts_the_form(
     assert data["MotDePasse"] == USER_INPUT["password"]
 
 
-async def test_get_statistics(
+async def test_get_materials(client: EcocitoClient, mock_portal: MockPortal) -> None:
+    """Read the materials from the collections page."""
+    assert await client.async_get_materials() == MATERIALS
+
+
+async def test_get_monthly_counts(
     client: EcocitoClient, aioclient_mock: AiohttpClientMocker, mock_portal: MockPortal
 ) -> None:
-    """Read every statistics endpoint for the whole year and every material."""
-    data = await client.async_get_statistics(2026)
+    """Ask for one year and one material, with the page's extra parameters."""
+    counts = await client.async_get_monthly_counts("collections", 2026, 28)
+    assert counts == [1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]
+    url = aioclient_mock.mock_calls[-1][1]
+    assert url.query["dateDebut"] == "2026-01-01T00:00:00.000Z"
+    assert url.query["dateFin"] == "2026-12-31T23:59:59.000Z"
+    assert url.query["idMatiere"] == "28"
 
-    assert data == {key: {key: []} for key in STATISTICS_PATHS}
-    for _, url, _, _ in aioclient_mock.mock_calls:
-        assert url.query["dateDebut"] == "2026-01-01T00:00:00.000Z"
-        assert url.query["dateFin"] == "2026-12-31T23:59:59.000Z"
-        assert url.query["idMatiere"] == "-1"
-    recycling_url = aioclient_mock.mock_calls[2][1]
-    assert recycling_url.query["afficherNbPassage"] == "1"
+    await client.async_get_monthly_counts("recycling_centres", 2026)
+    url = aioclient_mock.mock_calls[-1][1]
+    assert url.query["idMatiere"] == "-1"
+    assert url.query["afficherNbPassage"] == "1"
 
 
 @pytest.mark.parametrize(
@@ -124,17 +180,11 @@ async def test_get_statistics(
         ({"status": 500}, EcocitoConnectionError),
         ({"exc": aiohttp.ClientConnectionError()}, EcocitoConnectionError),
         ({"exc": TimeoutError()}, EcocitoConnectionError),
-        (
-            {"text": "<html></html>", "headers": {"Content-Type": "text/html"}},
-            EcocitoError,
-        ),
-        (
-            {"text": "{", "headers": {"Content-Type": "application/json"}},
-            EcocitoError,
-        ),
+        ({"text": "<html></html>", "headers": HTML_HEADERS}, EcocitoError),
+        ({"text": "{", "headers": JSON_HEADERS}, EcocitoError),
     ],
 )
-async def test_get_statistics_errors(
+async def test_get_monthly_counts_errors(
     client: EcocitoClient,
     mock_portal: MockPortal,
     response: dict[str, object],
@@ -144,4 +194,14 @@ async def test_get_statistics_errors(
     mock_portal(**response)
 
     with pytest.raises(error):
-        await client.async_get_statistics(2026)
+        await client.async_get_monthly_counts("collections", 2026)
+
+
+async def test_get_materials_rejects_json(
+    client: EcocitoClient, mock_portal: MockPortal
+) -> None:
+    """Expect an HTML page for the materials."""
+    mock_portal(json={}, headers=JSON_HEADERS)
+
+    with pytest.raises(EcocitoError):
+        await client.async_get_materials()

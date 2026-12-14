@@ -15,14 +15,14 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ha_ecocito.const import CONF_SUBDOMAIN, DOMAIN
 
-from .conftest import MockPortal
+from .conftest import HTML_HEADERS, MockPortal
 from .const import SUBDOMAIN, USER_INPUT
 
 AUTH_REDIRECT = {"status": 302, "headers": {"Location": "/Usager/Profil/Connexion"}}
 FAILED_LOGINS = [
     (AUTH_REDIRECT, "invalid_auth"),
     ({"exc": aiohttp.ClientConnectionError()}, "cannot_connect"),
-    ({"text": "<html></html>", "headers": {"Content-Type": "text/html"}}, "unknown"),
+    ({"text": "<html></html>", "headers": HTML_HEADERS}, "unknown"),
 ]
 
 

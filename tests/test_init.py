@@ -1,29 +1,110 @@
-"""Tests for the Ecocito setup and its coordinator."""
+"""Tests for the Ecocito setup, coordinator and statistics."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import aiohttp
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.components.recorder.common import (
+    async_wait_recording_done,
+)
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMocker,
+)
 
 from custom_components.ha_ecocito.const import DOMAIN
 
 from .conftest import MockPortal
-from .const import STATISTICS_PATHS
+
+SERIES_ALL = ("collections", -1)
+
+
+def _requested_years(aioclient_mock: AiohttpClientMocker) -> set[int]:
+    return {
+        int(url.query["dateDebut"][:4])
+        for method, url, _, _ in aioclient_mock.mock_calls
+        if method == "GET" and "dateDebut" in url.query
+    }
+
+
+async def test_setup_reads_history_to_first_empty_year(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_portal: MockPortal,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Read past years until one has no event at all."""
+    mock_config_entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    assert _requested_years(aioclient_mock) == {2024, 2025, 2026}
+
+
+async def test_setup_imports_monthly_history(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Write one row per past month with a running sum."""
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await async_wait_recording_done(hass)
+
+    statistic_id = f"{DOMAIN}:{mock_config_entry.entry_id.lower()}_collections_28"
+    stats = await hass.async_add_executor_job(
+        statistics_during_period,
+        hass,
+        datetime(2020, 1, 1, tzinfo=UTC),
+        None,
+        {statistic_id},
+        "hour",
+        None,
+        {"state", "sum"},
+    )
+
+    rows = stats[statistic_id]
+    # January 2025 to June 2026, the month in progress.
+    assert len(rows) == 18
+    assert rows[0]["start"] == datetime(2024, 12, 31, 23, tzinfo=UTC).timestamp()
+    assert [row["sum"] for row in rows[-7:]] == [12, 13, 14, 15, 16, 17, 17]
+    assert rows[-1]["state"] == 0
+
+
+async def test_refresh_reads_the_current_year(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    mock_portal: MockPortal,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Read only this year after setup, and last year too in January."""
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    coordinator = mock_config_entry.runtime_data
+
+    mock_portal()
+    await coordinator.async_refresh()
+    assert _requested_years(aioclient_mock) == {2026}
+
+    mock_portal()
+    freezer.move_to("2027-01-10T10:00:00+00:00")
+    await coordinator.async_refresh()
+    assert _requested_years(aioclient_mock) == {2026, 2027}
+    assert coordinator.data.current_year_total(SERIES_ALL) == 0
 
 
 async def test_setup_and_unload(
     hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
 ) -> None:
-    """Load the year's statistics, then unload the entry."""
+    """Unload the entry and its sensors."""
     mock_config_entry.add_to_hass(hass)
-
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
-    assert mock_config_entry.state is ConfigEntryState.LOADED
-    assert mock_config_entry.runtime_data.data == {
-        key: {key: []} for key in STATISTICS_PATHS
-    }
 
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
     assert mock_config_entry.state is ConfigEntryState.NOT_LOADED

@@ -1,12 +1,13 @@
 """Async client for an Ecocito user portal (https://<subdomain>.ecocito.com).
 
 The portal has no public API: the client logs in with the account form and
-reads the JSON endpoints used by the portal pages. It does not depend on
+reads the JSON endpoints and pages used by the portal. It does not depend on
 Home Assistant so it can move to its own package later.
 """
 
 from __future__ import annotations
 
+import html
 import json
 import re
 from typing import Any
@@ -17,7 +18,8 @@ from yarl import URL
 from .exceptions import EcocitoAuthError, EcocitoConnectionError, EcocitoError
 
 LOGIN_PATH = "/Usager/Profil/Connexion"
-ALL_MATERIALS = "-1"
+MATERIALS_PAGE_PATH = "/Usager/Collecte"
+ALL_MATERIALS = -1
 # Monthly statistics shown on the portal pages, with the extra query
 # parameters each page sends.
 STATISTICS_ENDPOINTS: dict[str, tuple[str, dict[str, str]]] = {
@@ -28,8 +30,26 @@ STATISTICS_ENDPOINTS: dict[str, tuple[str, dict[str, str]]] = {
         {"afficherNbPassage": "1"},
     ),
 }
+MONTHS = (
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+)
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 _SUBDOMAIN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_MATERIAL_SELECT = re.compile(
+    r'<select[^>]*\bid="Filtres_IdMatiere"[^>]*>(.*?)</select>', re.DOTALL
+)
+_OPTION = re.compile(r'<option[^>]*\bvalue="(-?\d+)"[^>]*>([^<]*)</option>')
 
 
 def normalize_subdomain(value: str) -> str:
@@ -55,6 +75,33 @@ def year_bounds(year: int) -> tuple[str, str]:
     return f"{year}-01-01T00:00:00.000Z", f"{year}-12-31T23:59:59.000Z"
 
 
+def parse_monthly_counts(data: Any) -> list[int]:
+    """Return the twelve monthly counts, January first, of a statistics answer.
+
+    The answer lists months by French name; a range that starts on
+    31 December adds that month first, so only the last twelve count.
+    """
+    try:
+        months = data[-12:]
+        if [month["Mois"] for month in months] != list(MONTHS):
+            raise ValueError("months are not January to December")
+        return [int(month["Nombre"]) for month in months]
+    except (KeyError, TypeError, ValueError) as err:
+        raise EcocitoError(f"Unexpected monthly statistics: {err}") from err
+
+
+def parse_materials(page: str) -> dict[int, str]:
+    """Return the materials of the portal filter, without the 'all' entry."""
+    select = _MATERIAL_SELECT.search(page)
+    if select is None:
+        raise EcocitoError("The material filter is missing from the portal page")
+    return {
+        int(value): html.unescape(label).strip()
+        for value, label in _OPTION.findall(select.group(1))
+        if int(value) != ALL_MATERIALS
+    }
+
+
 class EcocitoClient:
     """Log in to an Ecocito portal and read the account data.
 
@@ -73,6 +120,11 @@ class EcocitoClient:
         self._base_url = URL.build(scheme="https", host=f"{subdomain}.ecocito.com")
         self._username = username
         self._password = password
+
+    @property
+    def portal_url(self) -> str:
+        """Return the portal home URL."""
+        return str(self._base_url)
 
     async def async_login(self) -> None:
         """Open a portal session.
@@ -93,35 +145,43 @@ class EcocitoClient:
             },
         )
 
-    async def async_get_statistics(self, year: int) -> dict[str, Any]:
-        """Return the raw monthly statistics of every kind for a year."""
-        start, end = year_bounds(year)
-        return {
-            key: await self._get_json(
-                path,
-                {
-                    "dateDebut": start,
-                    "dateFin": end,
-                    "idMatiere": ALL_MATERIALS,
-                    **extra_params,
-                },
-            )
-            for key, (path, extra_params) in STATISTICS_ENDPOINTS.items()
-        }
+    async def async_get_materials(self) -> dict[int, str]:
+        """Return the materials this portal collects, by id."""
+        body = await self._get(MATERIALS_PAGE_PATH, {}, "text/html")
+        return parse_materials(body.decode())
 
-    async def _get_json(self, path: str, params: dict[str, str]) -> Any:
+    async def async_get_monthly_counts(
+        self, kind: str, year: int, material_id: int = ALL_MATERIALS
+    ) -> list[int]:
+        """Return the monthly counts of a kind of statistics for a year."""
+        path, extra_params = STATISTICS_ENDPOINTS[kind]
+        start, end = year_bounds(year)
+        body = await self._get(
+            path,
+            {
+                "dateDebut": start,
+                "dateFin": end,
+                "idMatiere": str(material_id),
+                **extra_params,
+            },
+            "application/json",
+        )
+        try:
+            data = json.loads(body)
+        except ValueError as err:
+            raise EcocitoError(f"GET {path} returned invalid JSON") from err
+        return parse_monthly_counts(data)
+
+    async def _get(self, path: str, params: dict[str, str], content_type: str) -> bytes:
         response, body = await self._request("GET", path, params=params)
         if response.status in (301, 302, 303, 307, 308):
             location = response.headers.get("Location", "")
             if LOGIN_PATH in location:
                 raise EcocitoAuthError("The portal session is not authenticated")
             raise EcocitoConnectionError(f"GET {path} redirected to {location}")
-        if response.content_type != "application/json":
+        if response.content_type != content_type:
             raise EcocitoError(f"GET {path} returned {response.content_type}")
-        try:
-            return json.loads(body)
-        except ValueError as err:
-            raise EcocitoError(f"GET {path} returned invalid JSON") from err
+        return body
 
     async def _request(
         self, method: str, path: str, **kwargs: Any

@@ -14,7 +14,6 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
-from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from .api import EcocitoClient, normalize_subdomain
@@ -116,12 +115,12 @@ class EcocitoConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_validate_login(
         self, subdomain: str, username: str, password: str
     ) -> str | None:
-        """Log in and read one year of data; return the error key on failure."""
+        """Log in and read a portal page; return the error key on failure."""
         session = async_create_clientsession(self.hass)
         client = EcocitoClient(session, subdomain, username, password)
         try:
             await client.async_login()
-            await client.async_get_statistics(dt_util.now().year)
+            await client.async_get_materials()
         except EcocitoAuthError:
             return "invalid_auth"
         except EcocitoConnectionError:

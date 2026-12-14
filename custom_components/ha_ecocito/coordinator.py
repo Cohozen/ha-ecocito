@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -11,17 +10,26 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import EcocitoClient
-from .const import DOMAIN, UPDATE_INTERVAL
+from .api import ALL_MATERIALS, STATISTICS_ENDPOINTS, EcocitoClient
+from .const import DOMAIN, MAX_HISTORY_YEARS, PORTAL_TIMEZONE, UPDATE_INTERVAL
 from .exceptions import EcocitoAuthError, EcocitoError
+from .models import EcocitoData, Series
+from .statistics import async_import_history
 
 _LOGGER = logging.getLogger(__name__)
+
+# Recycling centre visits have no material filter on the portal.
+KINDS_BY_MATERIAL = ("collections", "drop_off_points")
 
 type EcocitoConfigEntry = ConfigEntry[EcocitoCoordinator]
 
 
-class EcocitoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Fetch the Ecocito account data for all entities."""
+class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
+    """Fetch the Ecocito account data for all entities.
+
+    The first refresh reads every past year with activity; the next ones only
+    read the current year, and the previous one in January for late entries.
+    """
 
     config_entry: EcocitoConfigEntry
 
@@ -40,10 +48,23 @@ class EcocitoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.client = client
 
-    async def _async_update_data(self) -> dict[str, Any]:
+    async def _async_update_data(self) -> EcocitoData:
+        today = dt_util.now(PORTAL_TIMEZONE)
         try:
             await self.client.async_login()
-            return await self.client.async_get_statistics(dt_util.now().year)
+            if self.data is None:
+                materials = await self.client.async_get_materials()
+                history = await self._async_fetch_history(materials, today.year)
+            else:
+                materials = self.data.materials
+                history = {
+                    series: dict(years) for series, years in self.data.history.items()
+                }
+                years = (today.year,)
+                if today.month == 1:
+                    years = (today.year - 1, today.year)
+                for year in years:
+                    _store(history, year, await self._async_fetch_year(materials, year))
         except EcocitoAuthError as err:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
@@ -54,3 +75,45 @@ class EcocitoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_key="update_failed",
                 translation_placeholders={"error": str(err)},
             ) from err
+
+        data = EcocitoData(year=today.year, materials=materials, history=history)
+        async_import_history(self.hass, self.config_entry, data)
+        return data
+
+    async def _async_fetch_history(
+        self, materials: dict[int, str], current_year: int
+    ) -> dict[Series, dict[int, list[int]]]:
+        history: dict[Series, dict[int, list[int]]] = {}
+        for year in range(current_year, current_year - MAX_HISTORY_YEARS, -1):
+            counts = await self._async_fetch_year(materials, year)
+            # ponytail: a whole year without activity ends the backfill, so
+            # older years behind such a gap are skipped.
+            if year < current_year and not any(map(any, counts.values())):
+                break
+            _store(history, year, counts)
+        return history
+
+    async def _async_fetch_year(
+        self, materials: dict[int, str], year: int
+    ) -> dict[Series, list[int]]:
+        """Read every kind for a year, by material only when the kind has events."""
+        counts: dict[Series, list[int]] = {}
+        for kind in STATISTICS_ENDPOINTS:
+            total = await self.client.async_get_monthly_counts(kind, year)
+            counts[kind, ALL_MATERIALS] = total
+            if kind not in KINDS_BY_MATERIAL or not any(total):
+                continue
+            for material_id in materials:
+                counts[kind, material_id] = await self.client.async_get_monthly_counts(
+                    kind, year, material_id
+                )
+        return counts
+
+
+def _store(
+    history: dict[Series, dict[int, list[int]]],
+    year: int,
+    counts: dict[Series, list[int]],
+) -> None:
+    for series, months in counts.items():
+        history.setdefault(series, {})[year] = months

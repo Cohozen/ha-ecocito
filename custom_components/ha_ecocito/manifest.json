@@ -3,6 +3,7 @@
   "name": "Ecocito",
   "codeowners": ["@Cohozen"],
   "config_flow": true,
+  "dependencies": ["recorder"],
   "documentation": "https://github.com/Cohozen/ha-ecocito",
   "integration_type": "service",
   "iot_class": "cloud_polling",
