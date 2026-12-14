@@ -17,6 +17,8 @@ from custom_components.ha_ecocito.api import MONTHS
 from custom_components.ha_ecocito.const import DOMAIN
 
 from .const import (
+    EVENT_GRID_PATHS,
+    LAST_EVENTS,
     LOGIN_URL,
     MATERIALS_PAGE,
     MATERIALS_URL,
@@ -71,6 +73,19 @@ async def _answer_statistics(
     )
 
 
+async def _answer_event_grid(
+    method: str, url: URL, data: object
+) -> AiohttpClientMockResponse:
+    last_event = LAST_EVENTS.get(EVENT_GRID_PATHS[url.path])
+    rows = [] if last_event is None else [{"ID_DONNEE": 1, "DATE_DONNEE": last_event}]
+    return AiohttpClientMockResponse(
+        method,
+        url,
+        json={"data": rows, "totalCount": len(rows), "summary": None},
+        headers=JSON_HEADERS,
+    )
+
+
 @pytest.fixture
 def mock_portal(aioclient_mock: AiohttpClientMocker) -> MockPortal:
     """Return a function that sets how the fake portal answers.
@@ -84,12 +99,14 @@ def mock_portal(aioclient_mock: AiohttpClientMocker) -> MockPortal:
         aioclient_mock.post(LOGIN_URL, status=302)
         if response:
             aioclient_mock.get(MATERIALS_URL, **response)
-            for path in STATISTICS_PATHS:
+            for path in (*STATISTICS_PATHS, *EVENT_GRID_PATHS):
                 aioclient_mock.get(f"{PORTAL_URL}{path}", **response)
             return
         aioclient_mock.get(MATERIALS_URL, text=MATERIALS_PAGE, headers=HTML_HEADERS)
         for path in STATISTICS_PATHS:
             aioclient_mock.get(f"{PORTAL_URL}{path}", side_effect=_answer_statistics)
+        for path in EVENT_GRID_PATHS:
+            aioclient_mock.get(f"{PORTAL_URL}{path}", side_effect=_answer_event_grid)
 
     answer()
     return answer

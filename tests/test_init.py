@@ -22,7 +22,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 from custom_components.ha_ecocito.const import DOMAIN
 
 from .conftest import MockPortal
-from .const import PORTAL_COUNTS
+from .const import LAST_EVENTS, PORTAL_COUNTS, STATISTICS_PATHS
 
 SERIES_ALL = ("collections", -1)
 
@@ -31,7 +31,7 @@ def _requested_years(aioclient_mock: AiohttpClientMocker) -> set[int]:
     return {
         int(url.query["dateDebut"][:4])
         for method, url, _, _ in aioclient_mock.mock_calls
-        if method == "GET" and "dateDebut" in url.query
+        if url.path in STATISTICS_PATHS
     }
 
 
@@ -76,6 +76,9 @@ async def test_sensors_count_this_year(
         "drop_off_points_all": "0",
         "drop_off_points_29": "0",
         "recycling_centres_all": "1",
+        "last_collections": "2026-06-12T03:42:10+00:00",
+        "last_drop_off_points": "unknown",
+        "last_recycling_centres": "2026-02-07T09:15:00+00:00",
     }
     state = hass.states.get(
         "sensor.ecocito_mytown_ordures_menageres_collections_this_year"
@@ -90,13 +93,16 @@ async def test_sensors_without_activity(
     """Keep the totals for an account without any event, so it still refreshes."""
     mock_config_entry.add_to_hass(hass)
 
-    with patch.dict(PORTAL_COUNTS, clear=True):
+    with patch.dict(PORTAL_COUNTS, clear=True), patch.dict(LAST_EVENTS, clear=True):
         assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
 
     assert _sensor_states(hass, mock_config_entry) == {
         "collections_all": "0",
         "drop_off_points_all": "0",
         "recycling_centres_all": "0",
+        "last_collections": "unknown",
+        "last_drop_off_points": "unknown",
+        "last_recycling_centres": "unknown",
     }
 
 

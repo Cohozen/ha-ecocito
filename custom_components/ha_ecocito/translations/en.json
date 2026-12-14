@@ -53,6 +53,15 @@
       },
       "recycling_centres": {
         "name": "Recycling centre visits this year"
+      },
+      "last_collections": {
+        "name": "Last collection"
+      },
+      "last_drop_off_points": {
+        "name": "Last drop-off point deposit"
+      },
+      "last_recycling_centres": {
+        "name": "Last recycling centre visit"
       }
     }
   },

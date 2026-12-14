@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from .api import ALL_MATERIALS
 
@@ -25,6 +26,8 @@ class EcocitoData:
     materials: dict[int, str]
     # Twelve monthly counts, January first, by series then by year.
     history: dict[Series, dict[int, list[int]]]
+    # Date of the latest event by kind, None when there is none.
+    last_events: dict[str, datetime | None]
 
     def active_series(self) -> list[Series]:
         """Return the series with at least one event in their history."""

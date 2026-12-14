@@ -12,6 +12,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import (
     ALL_MATERIALS,
+    EVENT_GRIDS,
     PORTAL_TIMEZONE,
     STATISTICS_ENDPOINTS,
     EcocitoClient,
@@ -70,6 +71,10 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
                     years = (today.year - 1, today.year)
                 for year in years:
                     _store(history, year, await self._async_fetch_year(materials, year))
+            last_events = {
+                kind: await self.client.async_get_last_event(kind, today.year)
+                for kind in EVENT_GRIDS
+            }
         except EcocitoAuthError as err:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
@@ -81,7 +86,12 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
                 translation_placeholders={"error": str(err)},
             ) from err
 
-        data = EcocitoData(year=today.year, materials=materials, history=history)
+        data = EcocitoData(
+            year=today.year,
+            materials=materials,
+            history=history,
+            last_events=last_events,
+        )
         async_import_history(self.hass, self.config_entry, data)
         return data
 

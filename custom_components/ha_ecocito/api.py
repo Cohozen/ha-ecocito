@@ -7,6 +7,7 @@ Home Assistant so it can move to its own package later.
 
 from __future__ import annotations
 
+from datetime import datetime
 import html
 import json
 import re
@@ -31,6 +32,13 @@ STATISTICS_ENDPOINTS: dict[str, tuple[str, dict[str, str]]] = {
         {"afficherNbPassage": "1"},
     ),
 }
+# Event lists of the portal pages, by kind of statistics.
+EVENT_GRIDS = {
+    "collections": "/Usager/Collecte/GetCollecte",
+    "drop_off_points": "/Usager/Collecte/GetApportPAV",
+    "recycling_centres": "/Usager/Apport/GetApport",
+}
+EVENT_DATE_FIELD = "DATE_DONNEE"
 MONTHS = (
     "janvier",
     "février",
@@ -91,6 +99,20 @@ def parse_monthly_counts(data: Any) -> list[int]:
         return [int(month["Nombre"]) for month in months]
     except (KeyError, TypeError, ValueError) as err:
         raise EcocitoError(f"Unexpected monthly statistics: {err}") from err
+
+
+def parse_last_event(data: Any) -> datetime | None:
+    """Return the date of the first row of an event list, None without rows."""
+    try:
+        rows = data["data"]
+        if not rows:
+            return None
+        moment = datetime.fromisoformat(rows[0][EVENT_DATE_FIELD])
+    except (KeyError, TypeError, ValueError) as err:
+        raise EcocitoError(f"Unexpected event list: {err}") from err
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=PORTAL_TIMEZONE)
+    return moment
 
 
 def parse_materials(page: str) -> dict[int, str]:
@@ -169,6 +191,31 @@ class EcocitoClient:
             },
         )
         return parse_monthly_counts(data)
+
+    async def async_get_last_event(self, kind: str, year: int) -> datetime | None:
+        """Return the date of the latest event of a kind in a year or the one before.
+
+        The previous year keeps the last event of December during January.
+        """
+        path = EVENT_GRIDS[kind]
+        start, _ = year_bounds(year - 1)
+        _, end = year_bounds(year)
+        sort = [{"selector": EVENT_DATE_FIELD, "desc": True}]
+        data = await self._get_json(
+            path,
+            {
+                "skip": "0",
+                "take": "1",
+                "requireTotalCount": "false",
+                "sort": json.dumps(sort, separators=(",", ":")),
+                "dateDebut": start,
+                "dateFin": end,
+                # The portal answers an empty list unless asked to load it.
+                "charger": "true",
+                "idMatiere": str(ALL_MATERIALS),
+            },
+        )
+        return parse_last_event(data)
 
     async def _get_json(self, path: str, params: dict[str, str]) -> Any:
         body = await self._get(path, params, "application/json")

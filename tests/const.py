@@ -42,3 +42,13 @@ PORTAL_COUNTS = {
     ("recycling_centres", 2026, -1): [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     ("recycling_centres", 2023, -1): [5] * 12,
 }
+# Newest row of each event list, in the portal's local time.
+EVENT_GRID_PATHS = {
+    "/Usager/Collecte/GetCollecte": "collections",
+    "/Usager/Collecte/GetApportPAV": "drop_off_points",
+    "/Usager/Apport/GetApport": "recycling_centres",
+}
+LAST_EVENTS = {
+    "collections": "2026-06-12T05:42:10",
+    "recycling_centres": "2026-02-07T10:15:00.25",
+}

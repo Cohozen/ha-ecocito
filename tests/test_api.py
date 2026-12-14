@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import datetime
+import json
 
 import aiohttp
 from homeassistant.core import HomeAssistant
@@ -13,8 +15,10 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 
 from custom_components.ha_ecocito.api import (
     MONTHS,
+    PORTAL_TIMEZONE,
     EcocitoClient,
     normalize_subdomain,
+    parse_last_event,
     parse_materials,
     parse_monthly_counts,
     year_bounds,
@@ -117,6 +121,35 @@ def test_parse_materials_without_filter() -> None:
         parse_materials("<html></html>")
 
 
+def test_parse_last_event_in_portal_time() -> None:
+    """Read the date of the first row as a time in France."""
+    data = {"data": [{"DATE_DONNEE": "2026-06-12T05:42:10"}], "totalCount": 1}
+    assert parse_last_event(data) == datetime(
+        2026, 6, 12, 5, 42, 10, tzinfo=PORTAL_TIMEZONE
+    )
+
+
+def test_parse_last_event_without_rows() -> None:
+    """Return None when the account has no event in the range."""
+    assert parse_last_event({"data": [], "totalCount": 0}) is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        [],
+        {"rows": []},
+        {"data": [{"DATE": "2026-06-12T05:42:10"}]},
+        {"data": [{"DATE_DONNEE": "12/06/2026"}]},
+        {"data": [{"DATE_DONNEE": None}]},
+    ],
+)
+def test_parse_last_event_rejects_other_formats(data: object) -> None:
+    """Fail loudly when the portal changes its event lists."""
+    with pytest.raises(EcocitoError):
+        parse_last_event(data)
+
+
 @pytest.fixture
 async def client(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
@@ -205,3 +238,19 @@ async def test_get_materials_rejects_json(
 
     with pytest.raises(EcocitoError):
         await client.async_get_materials()
+
+
+async def test_get_last_event(
+    client: EcocitoClient, aioclient_mock: AiohttpClientMocker, mock_portal: MockPortal
+) -> None:
+    """Load the newest event of this year and the previous one."""
+    last_event = await client.async_get_last_event("collections", 2026)
+
+    assert last_event == datetime(2026, 6, 12, 5, 42, 10, tzinfo=PORTAL_TIMEZONE)
+    url = aioclient_mock.mock_calls[-1][1]
+    assert url.path == "/Usager/Collecte/GetCollecte"
+    assert url.query["dateDebut"] == "2025-01-01T00:00:00.000Z"
+    assert url.query["dateFin"] == "2026-12-31T23:59:59.000Z"
+    assert url.query["charger"] == "true"
+    assert url.query["take"] == "1"
+    assert json.loads(url.query["sort"]) == [{"selector": "DATE_DONNEE", "desc": True}]
