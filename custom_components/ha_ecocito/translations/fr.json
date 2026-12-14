@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connexion à Ecocito",
+        "description": "Utilisez le compte avec lequel vous vous connectez au portail Ecocito de votre collectivité.",
+        "data": {
+          "subdomain": "Portail",
+          "username": "E-mail",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "subdomain": "Nom présent dans l'adresse de votre portail : `macommune` pour `macommune.ecocito.com`. L'adresse complète fonctionne aussi.",
+          "username": "Adresse e-mail de votre compte Ecocito.",
+          "password": "Mot de passe de votre compte Ecocito."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnexion à Ecocito",
+        "description": "Le portail {subdomain} a refusé le mot de passe de {username}. Saisissez le mot de passe actuel.",
+        "data": {
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "password": "Mot de passe de votre compte Ecocito."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de joindre le portail Ecocito. Vérifiez le nom du portail et votre connexion.",
+      "invalid_auth": "E-mail ou mot de passe incorrect.",
+      "invalid_subdomain": "Saisissez le nom du portail, par exemple `macommune`, ou son adresse `macommune.ecocito.com`.",
+      "unknown": "Erreur inattendue, consultez les journaux."
+    },
+    "abort": {
+      "already_configured": "Ce compte est déjà configuré.",
+      "reauth_successful": "La reconnexion a réussi."
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Le portail Ecocito a refusé les identifiants."
+    },
+    "update_failed": {
+      "message": "Impossible de lire les données du portail Ecocito : {error}"
+    }
+  }
+}

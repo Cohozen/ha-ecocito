@@ -1,0 +1,12 @@
+{
+  "domain": "ha_ecocito",
+  "name": "Ecocito",
+  "codeowners": ["@Cohozen"],
+  "config_flow": true,
+  "documentation": "https://github.com/Cohozen/ha-ecocito",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/Cohozen/ha-ecocito/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

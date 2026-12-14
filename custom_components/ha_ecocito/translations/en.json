@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Ecocito",
+        "description": "Use the account you sign in with on your local authority's Ecocito portal.",
+        "data": {
+          "subdomain": "Portal",
+          "username": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "subdomain": "Name in your portal address: `mytown` for `mytown.ecocito.com`. The full address also works.",
+          "username": "Email address of your Ecocito account.",
+          "password": "Password of your Ecocito account."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Ecocito again",
+        "description": "The portal {subdomain} rejected the password of {username}. Enter the current one.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "Password of your Ecocito account."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the Ecocito portal. Check the portal name and your connection.",
+      "invalid_auth": "Invalid email or password.",
+      "invalid_subdomain": "Enter the portal name, such as `mytown`, or its address `mytown.ecocito.com`.",
+      "unknown": "Unexpected error, see the logs."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "reauth_successful": "Reauthentication was successful."
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "The Ecocito portal rejected the credentials."
+    },
+    "update_failed": {
+      "message": "Cannot read data from the Ecocito portal: {error}"
+    }
+  }
+}
