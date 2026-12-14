@@ -16,8 +16,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
-from .api import ALL_MATERIALS
-from .const import DOMAIN, PORTAL_TIMEZONE
+from .api import ALL_MATERIALS, PORTAL_TIMEZONE
+from .const import DOMAIN
 from .models import EcocitoData, Series, series_key
 
 KIND_NAMES = {

@@ -10,8 +10,13 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import ALL_MATERIALS, STATISTICS_ENDPOINTS, EcocitoClient
-from .const import DOMAIN, MAX_HISTORY_YEARS, PORTAL_TIMEZONE, UPDATE_INTERVAL
+from .api import (
+    ALL_MATERIALS,
+    PORTAL_TIMEZONE,
+    STATISTICS_ENDPOINTS,
+    EcocitoClient,
+)
+from .const import DOMAIN, MAX_HISTORY_YEARS, UPDATE_INTERVAL
 from .exceptions import EcocitoAuthError, EcocitoError
 from .models import EcocitoData, Series
 from .statistics import async_import_history

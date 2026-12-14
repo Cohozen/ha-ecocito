@@ -11,6 +11,7 @@ import html
 import json
 import re
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import aiohttp
 from yarl import URL
@@ -44,6 +45,8 @@ MONTHS = (
     "novembre",
     "décembre",
 )
+# Local time of the dates in the portal answers.
+PORTAL_TIMEZONE = ZoneInfo("Europe/Paris")
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 _SUBDOMAIN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _MATERIAL_SELECT = re.compile(
