@@ -7,7 +7,15 @@ from unittest.mock import patch
 
 import aiohttp
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.components.recorder.statistics import statistics_during_period
+from homeassistant.components.recorder.models import (
+    StatisticData,
+    StatisticMeanType,
+    StatisticMetaData,
+)
+from homeassistant.components.recorder.statistics import (
+    async_add_external_statistics,
+    statistics_during_period,
+)
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -133,6 +141,44 @@ async def test_setup_imports_monthly_history(
     assert rows[0]["start"] == datetime(2025, 1, 1, tzinfo=UTC).timestamp()
     assert [row["sum"] for row in rows[-7:]] == [12, 13, 14, 15, 16, 17, 17]
     assert rows[-1]["state"] == 0
+
+
+async def test_import_continues_an_earlier_sum(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Go on from rows left by an earlier import with a longer history."""
+    await hass.config.async_set_time_zone("UTC")
+    mock_config_entry.add_to_hass(hass)
+    statistic_id = f"{DOMAIN}:{mock_config_entry.entry_id.lower()}_collections_28"
+    async_add_external_statistics(
+        hass,
+        StatisticMetaData(
+            mean_type=StatisticMeanType.NONE,
+            has_sum=True,
+            name=None,
+            source=DOMAIN,
+            statistic_id=statistic_id,
+            unit_class=None,
+            unit_of_measurement=None,
+        ),
+        [StatisticData(start=datetime(2023, 6, 1, tzinfo=UTC), state=40, sum=40)],
+    )
+    await async_wait_recording_done(hass)
+
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await async_wait_recording_done(hass)
+
+    stats = await hass.async_add_executor_job(
+        statistics_during_period,
+        hass,
+        datetime(2025, 1, 1, tzinfo=UTC),
+        None,
+        {statistic_id},
+        "hour",
+        None,
+        {"sum"},
+    )
+    assert stats[statistic_id][0]["sum"] == 41
 
 
 async def test_refresh_reads_the_current_year(

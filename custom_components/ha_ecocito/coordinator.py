@@ -92,7 +92,7 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
             history=history,
             last_events=last_events,
         )
-        async_import_history(self.hass, self.config_entry, data)
+        await async_import_history(self.hass, self.config_entry, data)
         return data
 
     async def _async_fetch_history(

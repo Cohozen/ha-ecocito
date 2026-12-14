@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
+from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.models import (
     StatisticData,
     StatisticMeanType,
@@ -11,9 +12,10 @@ from homeassistant.components.recorder.models import (
 )
 from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
+    statistics_during_period,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .api import ALL_MATERIALS
@@ -32,14 +34,14 @@ def statistic_id(entry: ConfigEntry, series: Series) -> str:
     return f"{DOMAIN}:{entry.entry_id.lower()}_{series_key(series)}"
 
 
-@callback
-def async_import_history(
+async def async_import_history(
     hass: HomeAssistant, entry: ConfigEntry, data: EcocitoData
 ) -> None:
     """Write one statistics row per past month, at the start of the month.
 
     The recorder replaces rows that already exist, so the whole history is
-    written again on every refresh and the running sum stays consistent.
+    written again on every refresh. The running sum goes on from the last row
+    before it, which an earlier import with a longer history may have left.
     """
     now = dt_util.now()
     # Home Assistant groups the rows by month in its own time zone.
@@ -49,15 +51,17 @@ def async_import_history(
         name = f"{entry.title} {KIND_NAMES[kind]}"
         if material_id != ALL_MATERIALS:
             name = f"{name} {data.materials[material_id]}"
-        total = 0
+        months = [
+            (datetime(year, month, 1, tzinfo=time_zone), count)
+            for year, counts in sorted(data.history[series].items())
+            for month, count in enumerate(counts, start=1)
+        ]
+        months = [(start, count) for start, count in months if start <= now]
+        total = await _async_sum_before(hass, statistic_id(entry, series), months[0][0])
         rows: list[StatisticData] = []
-        for year, months in sorted(data.history[series].items()):
-            for month, count in enumerate(months, start=1):
-                start = datetime(year, month, 1, tzinfo=time_zone)
-                if start > now:
-                    break
-                total += count
-                rows.append(StatisticData(start=start, state=count, sum=total))
+        for start, count in months:
+            total += count
+            rows.append(StatisticData(start=start, state=count, sum=total))
         async_add_external_statistics(
             hass,
             StatisticMetaData(
@@ -71,3 +75,22 @@ def async_import_history(
             ),
             rows,
         )
+
+
+async def _async_sum_before(
+    hass: HomeAssistant, statistic_id: str, start: datetime
+) -> float:
+    stats = await get_instance(hass).async_add_executor_job(
+        statistics_during_period,
+        hass,
+        datetime.fromtimestamp(0, UTC),
+        start,
+        {statistic_id},
+        "hour",
+        None,
+        {"sum"},
+    )
+    rows = stats.get(statistic_id)
+    if not rows:
+        return 0
+    return rows[-1]["sum"]
