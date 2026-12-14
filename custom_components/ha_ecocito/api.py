@@ -159,7 +159,7 @@ class EcocitoClient:
         """Return the monthly counts of a kind of statistics for a year."""
         path, extra_params = STATISTICS_ENDPOINTS[kind]
         start, end = year_bounds(year)
-        body = await self._get(
+        data = await self._get_json(
             path,
             {
                 "dateDebut": start,
@@ -167,13 +167,15 @@ class EcocitoClient:
                 "idMatiere": str(material_id),
                 **extra_params,
             },
-            "application/json",
         )
+        return parse_monthly_counts(data)
+
+    async def _get_json(self, path: str, params: dict[str, str]) -> Any:
+        body = await self._get(path, params, "application/json")
         try:
-            data = json.loads(body)
+            return json.loads(body)
         except ValueError as err:
             raise EcocitoError(f"GET {path} returned invalid JSON") from err
-        return parse_monthly_counts(data)
 
     async def _get(self, path: str, params: dict[str, str], content_type: str) -> bytes:
         response, body = await self._request("GET", path, params=params)
