@@ -109,7 +109,8 @@ async def test_sensors_without_activity(
 async def test_setup_imports_monthly_history(
     hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
 ) -> None:
-    """Write one row per past month with a running sum."""
+    """Write one row per past month, at its start in Home Assistant's zone."""
+    await hass.config.async_set_time_zone("UTC")
     mock_config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await async_wait_recording_done(hass)
@@ -129,7 +130,7 @@ async def test_setup_imports_monthly_history(
     rows = stats[statistic_id]
     # January 2025 to June 2026, the month in progress.
     assert len(rows) == 18
-    assert rows[0]["start"] == datetime(2024, 12, 31, 23, tzinfo=UTC).timestamp()
+    assert rows[0]["start"] == datetime(2025, 1, 1, tzinfo=UTC).timestamp()
     assert [row["sum"] for row in rows[-7:]] == [12, 13, 14, 15, 16, 17, 17]
     assert rows[-1]["state"] == 0
 

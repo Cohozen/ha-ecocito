@@ -16,7 +16,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
-from .api import ALL_MATERIALS, PORTAL_TIMEZONE
+from .api import ALL_MATERIALS
 from .const import DOMAIN
 from .models import EcocitoData, Series, series_key
 
@@ -42,6 +42,8 @@ def async_import_history(
     written again on every refresh and the running sum stays consistent.
     """
     now = dt_util.now()
+    # Home Assistant groups the rows by month in its own time zone.
+    time_zone = dt_util.get_default_time_zone()
     for series in data.active_series():
         kind, material_id = series
         name = f"{entry.title} {KIND_NAMES[kind]}"
@@ -51,7 +53,7 @@ def async_import_history(
         rows: list[StatisticData] = []
         for year, months in sorted(data.history[series].items()):
             for month, count in enumerate(months, start=1):
-                start = datetime(year, month, 1, tzinfo=PORTAL_TIMEZONE)
+                start = datetime(year, month, 1, tzinfo=time_zone)
                 if start > now:
                     break
                 total += count
