@@ -37,6 +37,25 @@
       "reauth_successful": "La reconnexion a réussi."
     }
   },
+  "entity": {
+    "sensor": {
+      "collections": {
+        "name": "Levées cette année"
+      },
+      "collections_material": {
+        "name": "Levées {material} cette année"
+      },
+      "drop_off_points": {
+        "name": "Apports en point d'apport volontaire cette année"
+      },
+      "drop_off_points_material": {
+        "name": "Apports {material} en point d'apport volontaire cette année"
+      },
+      "recycling_centres": {
+        "name": "Passages en déchèterie cette année"
+      }
+    }
+  },
   "exceptions": {
     "invalid_auth": {
       "message": "Le portail Ecocito a refusé les identifiants."

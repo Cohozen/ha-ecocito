@@ -37,6 +37,25 @@
       "reauth_successful": "Reauthentication was successful."
     }
   },
+  "entity": {
+    "sensor": {
+      "collections": {
+        "name": "Collections this year"
+      },
+      "collections_material": {
+        "name": "{material} collections this year"
+      },
+      "drop_off_points": {
+        "name": "Drop-off point deposits this year"
+      },
+      "drop_off_points_material": {
+        "name": "{material} drop-off point deposits this year"
+      },
+      "recycling_centres": {
+        "name": "Recycling centre visits this year"
+      }
+    }
+  },
   "exceptions": {
     "invalid_auth": {
       "message": "The Ecocito portal rejected the credentials."

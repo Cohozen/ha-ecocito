@@ -1,0 +1,21 @@
+{
+  "entity": {
+    "sensor": {
+      "collections": {
+        "default": "mdi:delete-empty"
+      },
+      "collections_material": {
+        "default": "mdi:delete-empty"
+      },
+      "drop_off_points": {
+        "default": "mdi:recycle"
+      },
+      "drop_off_points_material": {
+        "default": "mdi:recycle"
+      },
+      "recycling_centres": {
+        "default": "mdi:warehouse"
+      }
+    }
+  }
+}

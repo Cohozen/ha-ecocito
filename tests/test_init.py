@@ -1,14 +1,16 @@
-"""Tests for the Ecocito setup, coordinator and statistics."""
+"""Tests for the Ecocito setup, coordinator, sensors and statistics."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 import aiohttp
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
@@ -20,6 +22,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 from custom_components.ha_ecocito.const import DOMAIN
 
 from .conftest import MockPortal
+from .const import PORTAL_COUNTS
 
 SERIES_ALL = ("collections", -1)
 
@@ -29,6 +32,17 @@ def _requested_years(aioclient_mock: AiohttpClientMocker) -> set[int]:
         int(url.query["dateDebut"][:4])
         for method, url, _, _ in aioclient_mock.mock_calls
         if method == "GET" and "dateDebut" in url.query
+    }
+
+
+def _sensor_states(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, str]:
+    """Return the sensor states by unique id, without the entry id prefix."""
+    registry = er.async_get(hass)
+    return {
+        entity.unique_id.removeprefix(f"{entry.entry_id}_"): hass.states.get(
+            entity.entity_id
+        ).state
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
     }
 
 
@@ -45,6 +59,45 @@ async def test_setup_reads_history_to_first_empty_year(
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert _requested_years(aioclient_mock) == {2024, 2025, 2026}
+
+
+async def test_sensors_count_this_year(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Add a sensor per series with activity, counting from 1 January."""
+    mock_config_entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    assert _sensor_states(hass, mock_config_entry) == {
+        "collections_all": "10",
+        "collections_28": "5",
+        "collections_29": "5",
+        "drop_off_points_all": "0",
+        "drop_off_points_29": "0",
+        "recycling_centres_all": "1",
+    }
+    state = hass.states.get(
+        "sensor.ecocito_mytown_ordures_menageres_collections_this_year"
+    )
+    assert state is not None
+    assert state.state == "5"
+
+
+async def test_sensors_without_activity(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Keep the totals for an account without any event, so it still refreshes."""
+    mock_config_entry.add_to_hass(hass)
+
+    with patch.dict(PORTAL_COUNTS, clear=True):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    assert _sensor_states(hass, mock_config_entry) == {
+        "collections_all": "0",
+        "drop_off_points_all": "0",
+        "recycling_centres_all": "0",
+    }
 
 
 async def test_setup_imports_monthly_history(
