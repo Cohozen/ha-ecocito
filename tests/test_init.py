@@ -181,6 +181,24 @@ async def test_import_continues_an_earlier_sum(
     assert stats[statistic_id][0]["sum"] == 41
 
 
+async def test_import_before_new_year_in_home_assistant(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    mock_portal: MockPortal,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Skip a series whose only events are in a month not started locally."""
+    await hass.config.async_set_time_zone("Pacific/Honolulu")
+    freezer.move_to("2026-01-01T08:00:00+00:00")
+    mock_config_entry.add_to_hass(hass)
+
+    january_only = {("collections", 2026, -1): [1] + [0] * 11}
+    with patch.dict(PORTAL_COUNTS, january_only, clear=True):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+
+
 async def test_refresh_reads_the_current_year(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,

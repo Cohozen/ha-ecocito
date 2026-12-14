@@ -57,6 +57,9 @@ async def async_import_history(
             for month, count in enumerate(counts, start=1)
         ]
         months = [(start, count) for start, count in months if start <= now]
+        if not months:
+            # The portal's year can start before Home Assistant's.
+            continue
         total = await _async_sum_before(hass, statistic_id(entry, series), months[0][0])
         rows: list[StatisticData] = []
         for start, count in months:
