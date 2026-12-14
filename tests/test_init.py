@@ -267,6 +267,26 @@ async def test_last_event_searched_from_last_active_year(
     assert grid_calls[0].query["dateFin"] == "2028-12-31T23:59:59.000Z"
 
 
+async def test_last_event_searched_from_previous_year_at_least(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_portal: MockPortal,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Search last year too, where a late December event may appear."""
+    mock_config_entry.add_to_hass(hass)
+
+    with patch.dict(PORTAL_COUNTS, clear=True):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    grid_calls = [
+        url
+        for _, url, _, _ in aioclient_mock.mock_calls
+        if url.path == "/Usager/Apport/GetApport"
+    ]
+    assert grid_calls[0].query["dateDebut"] == "2025-01-01T00:00:00.000Z"
+
+
 async def test_setup_and_unload(
     hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
 ) -> None:

@@ -73,7 +73,9 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
                     _store(history, year, await self._async_fetch_year(materials, year))
             last_events = {
                 kind: await self.client.async_get_last_event(
-                    kind, _last_active_year(history, kind, today.year), today.year
+                    kind,
+                    _last_event_search_start(history, kind, today.year),
+                    today.year,
                 )
                 for kind in EVENT_GRIDS
             }
@@ -139,9 +141,14 @@ def _store(
         history.setdefault(series, {})[year] = months
 
 
-def _last_active_year(
-    history: dict[Series, dict[int, list[int]]], kind: str, default: int
+def _last_event_search_start(
+    history: dict[Series, dict[int, list[int]]], kind: str, current_year: int
 ) -> int:
-    """Return the latest year with events of a kind, to search its last event."""
+    """Return where to start searching the last event of a kind.
+
+    The latest year with events, and at least the previous year, where the
+    portal may add a December event after the year changed.
+    """
     years = history.get((kind, ALL_MATERIALS), {})
-    return max((year for year, months in years.items() if any(months)), default=default)
+    active = [year for year, months in years.items() if any(months)]
+    return min(max(active, default=current_year), current_year - 1)
