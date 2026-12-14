@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Browser captures and private notes: they contain account data
+*.har
+.notes/
+
+# Local environment
+.env
+.DS_Store
