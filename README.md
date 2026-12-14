@@ -66,10 +66,10 @@ Si vous ouvrez un ticket, ne joignez ni identifiants, ni export HAR, ni capture 
 Les tests tournent dans un conteneur Python 3.14, la version requise par Home Assistant :
 
 ```bash
-docker run --rm -v "$PWD":/repo -w /repo python:3.14 sh -c "pip install -q -r requirements_test.txt && pytest"
+docker run --rm -v "$PWD":/repo -w /repo python:3.14 sh -c "pip install -q -r requirements_test.txt && ruff check . && ruff format --check . && pytest"
 ```
 
-Les workflows GitHub lancent [hassfest](https://developers.home-assistant.io/blog/2020/04/16/hassfest/) et la [validation HACS](https://hacs.xyz/docs/publish/action/) à chaque push.
+Les workflows GitHub lancent ces tests, [hassfest](https://developers.home-assistant.io/blog/2020/04/16/hassfest/) et la [validation HACS](https://hacs.xyz/docs/publish/action/) à chaque push.
 
 ## Crédits
 

@@ -57,4 +57,4 @@
 - Le dépôt est public : aucun sous-domaine réel, e-mail, mot de passe, export HAR, numéro de badge ni adresse dans le code, les tests, les commits ou les tickets. Les exemples utilisent `macommune` / `mytown`.
 - `api.py` n'importe rien de Home Assistant : il pourra devenir une bibliothèque PyPI.
 - Tests, dans Docker (Home Assistant exige Python 3.14) :
-  `docker run --rm -v "$PWD":/repo -w /repo python:3.14 sh -c "pip install -q -r requirements_test.txt && pytest"`
+  `docker run --rm -v "$PWD":/repo -w /repo python:3.14 sh -c "pip install -q -r requirements_test.txt && ruff check . && ruff format --check . && pytest"`
