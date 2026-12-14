@@ -63,9 +63,9 @@ def test_normalize_subdomain_rejects_other_hosts(value: str) -> None:
         normalize_subdomain(value)
 
 
-def test_year_bounds_match_the_portal() -> None:
-    """Send the year limits in UTC as the portal pages do."""
-    assert year_bounds(2026) == ("2025-12-31T23:00:00.000Z", "2026-12-31T22:59:59.000Z")
+def test_year_bounds_are_utc_dates() -> None:
+    """Send the year in UTC dates, like the portal pages."""
+    assert year_bounds(2026) == ("2026-01-01T00:00:00.000Z", "2026-12-31T23:59:59.000Z")
 
 
 @pytest.fixture
@@ -100,8 +100,8 @@ async def test_get_statistics(
 
     assert data == {key: {key: []} for key in STATISTICS_PATHS}
     for _, url, _, _ in aioclient_mock.mock_calls:
-        assert url.query["dateDebut"] == "2025-12-31T23:00:00.000Z"
-        assert url.query["dateFin"] == "2026-12-31T22:59:59.000Z"
+        assert url.query["dateDebut"] == "2026-01-01T00:00:00.000Z"
+        assert url.query["dateFin"] == "2026-12-31T23:59:59.000Z"
         assert url.query["idMatiere"] == "-1"
     recycling_url = aioclient_mock.mock_calls[2][1]
     assert recycling_url.query["afficherNbPassage"] == "1"

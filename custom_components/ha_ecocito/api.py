@@ -7,11 +7,9 @@ Home Assistant so it can move to its own package later.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 import json
 import re
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import aiohttp
 from yarl import URL
@@ -30,7 +28,6 @@ STATISTICS_ENDPOINTS: dict[str, tuple[str, dict[str, str]]] = {
         {"afficherNbPassage": "1"},
     ),
 }
-PORTAL_TIMEZONE = ZoneInfo("Europe/Paris")
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 _SUBDOMAIN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
@@ -50,14 +47,12 @@ def normalize_subdomain(value: str) -> str:
 
 
 def year_bounds(year: int) -> tuple[str, str]:
-    """Return the date range the portal sends for a calendar year in France."""
-    start = datetime(year, 1, 1, tzinfo=PORTAL_TIMEZONE)
-    end = datetime(year, 12, 31, 23, 59, 59, tzinfo=PORTAL_TIMEZONE)
-    return _portal_datetime(start), _portal_datetime(end)
+    """Return the date range of a calendar year, in UTC like the portal pages.
 
-
-def _portal_datetime(moment: datetime) -> str:
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    The portal groups the months by the UTC date: starting at midnight in
+    France (23:00 UTC the day before) adds the previous December.
+    """
+    return f"{year}-01-01T00:00:00.000Z", f"{year}-12-31T23:59:59.000Z"
 
 
 class EcocitoClient:
