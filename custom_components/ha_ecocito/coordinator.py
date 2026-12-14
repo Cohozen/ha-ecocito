@@ -111,17 +111,20 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
     async def _async_fetch_year(
         self, materials: dict[int, str], year: int
     ) -> dict[Series, list[int]]:
-        """Read every kind for a year, by material only when the kind has events."""
+        """Read every kind for a year; materials of a kind without events are zero."""
         counts: dict[Series, list[int]] = {}
         for kind in STATISTICS_ENDPOINTS:
             total = await self.client.async_get_monthly_counts(kind, year)
             counts[kind, ALL_MATERIALS] = total
-            if kind not in KINDS_BY_MATERIAL or not any(total):
+            if kind not in KINDS_BY_MATERIAL:
                 continue
             for material_id in materials:
-                counts[kind, material_id] = await self.client.async_get_monthly_counts(
-                    kind, year, material_id
-                )
+                months = [0] * 12
+                if any(total):
+                    months = await self.client.async_get_monthly_counts(
+                        kind, year, material_id
+                    )
+                counts[kind, material_id] = months
         return counts
 
 

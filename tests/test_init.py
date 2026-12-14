@@ -158,6 +158,26 @@ async def test_refresh_reads_the_current_year(
     assert coordinator.data.current_year_total(SERIES_ALL) == 0
 
 
+async def test_refresh_clears_materials_of_an_empty_kind(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Set the materials to zero when the portal corrects the kind to zero."""
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    coordinator = mock_config_entry.runtime_data
+
+    corrected = {
+        key: months
+        for key, months in PORTAL_COUNTS.items()
+        if key[:2] != ("collections", 2026)
+    }
+    with patch.dict(PORTAL_COUNTS, corrected, clear=True):
+        await coordinator.async_refresh()
+
+    assert coordinator.data.current_year_total(("collections", 28)) == 0
+    assert coordinator.data.current_year_total(SERIES_ALL) == 0
+
+
 async def test_setup_and_unload(
     hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
 ) -> None:
