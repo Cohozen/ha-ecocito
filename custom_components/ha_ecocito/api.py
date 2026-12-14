@@ -105,6 +105,8 @@ def parse_last_event(data: Any) -> datetime | None:
     """Return the date of the first row of an event list, None without rows."""
     try:
         rows = data["data"]
+        if not isinstance(rows, list):
+            raise TypeError(f"rows are {type(rows).__name__}, not a list")
         if not rows:
             return None
         moment = datetime.fromisoformat(rows[0][EVENT_DATE_FIELD])

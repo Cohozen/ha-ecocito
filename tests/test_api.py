@@ -139,6 +139,8 @@ def test_parse_last_event_without_rows() -> None:
     [
         [],
         {"rows": []},
+        {"data": None, "totalCount": 1},
+        {"data": {}},
         {"data": [{"DATE": "2026-06-12T05:42:10"}]},
         {"data": [{"DATE_DONNEE": "12/06/2026"}]},
         {"data": [{"DATE_DONNEE": None}]},
