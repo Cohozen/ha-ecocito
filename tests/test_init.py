@@ -225,6 +225,30 @@ async def test_refresh_clears_materials_of_an_empty_kind(
     assert coordinator.data.current_year_total(SERIES_ALL) == 0
 
 
+async def test_last_event_searched_from_last_active_year(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    mock_portal: MockPortal,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Keep finding the last visit after years without any."""
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    mock_portal()
+    freezer.move_to("2028-03-10T10:00:00+00:00")
+    await mock_config_entry.runtime_data.async_refresh()
+
+    grid_calls = [
+        url
+        for _, url, _, _ in aioclient_mock.mock_calls
+        if url.path == "/Usager/Apport/GetApport"
+    ]
+    assert grid_calls[0].query["dateDebut"] == "2026-01-01T00:00:00.000Z"
+    assert grid_calls[0].query["dateFin"] == "2028-12-31T23:59:59.000Z"
+
+
 async def test_setup_and_unload(
     hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
 ) -> None:

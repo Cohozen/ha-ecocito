@@ -245,8 +245,8 @@ async def test_get_materials_rejects_json(
 async def test_get_last_event(
     client: EcocitoClient, aioclient_mock: AiohttpClientMocker, mock_portal: MockPortal
 ) -> None:
-    """Load the newest event of this year and the previous one."""
-    last_event = await client.async_get_last_event("collections", 2026)
+    """Load the newest event between the first and the last year."""
+    last_event = await client.async_get_last_event("collections", 2025, 2026)
 
     assert last_event == datetime(2026, 6, 12, 5, 42, 10, tzinfo=PORTAL_TIMEZONE)
     url = aioclient_mock.mock_calls[-1][1]

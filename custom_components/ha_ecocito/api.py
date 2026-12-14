@@ -194,14 +194,13 @@ class EcocitoClient:
         )
         return parse_monthly_counts(data)
 
-    async def async_get_last_event(self, kind: str, year: int) -> datetime | None:
-        """Return the date of the latest event of a kind in a year or the one before.
-
-        The previous year keeps the last event of December during January.
-        """
+    async def async_get_last_event(
+        self, kind: str, first_year: int, last_year: int
+    ) -> datetime | None:
+        """Return the date of the latest event of a kind between two years."""
         path = EVENT_GRIDS[kind]
-        start, _ = year_bounds(year - 1)
-        _, end = year_bounds(year)
+        start, _ = year_bounds(first_year)
+        _, end = year_bounds(last_year)
         sort = [{"selector": EVENT_DATE_FIELD, "desc": True}]
         data = await self._get_json(
             path,

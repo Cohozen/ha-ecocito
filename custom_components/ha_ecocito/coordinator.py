@@ -72,7 +72,9 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
                 for year in years:
                     _store(history, year, await self._async_fetch_year(materials, year))
             last_events = {
-                kind: await self.client.async_get_last_event(kind, today.year)
+                kind: await self.client.async_get_last_event(
+                    kind, _last_active_year(history, kind, today.year), today.year
+                )
                 for kind in EVENT_GRIDS
             }
         except EcocitoAuthError as err:
@@ -135,3 +137,11 @@ def _store(
 ) -> None:
     for series, months in counts.items():
         history.setdefault(series, {})[year] = months
+
+
+def _last_active_year(
+    history: dict[Series, dict[int, list[int]]], kind: str, default: int
+) -> int:
+    """Return the latest year with events of a kind, to search its last event."""
+    years = history.get((kind, ALL_MATERIALS), {})
+    return max((year for year, months in years.items() if any(months)), default=default)
