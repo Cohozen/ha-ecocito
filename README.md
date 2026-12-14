@@ -43,6 +43,8 @@ Chaque compte crée un appareil avec un capteur par type d'événement, compté 
 - apports en points d'apport volontaire, au total et par type de déchet ;
 - passages en déchèterie.
 
+Trois capteurs donnent aussi la date de la dernière levée, du dernier apport en point d'apport volontaire et du dernier passage en déchèterie, sur l'année en cours et la précédente.
+
 Les types de déchets sont lus sur le portail de votre collectivité. Seuls ceux qui ont au moins un événement dans l'historique du compte ont un capteur. Les données sont relues toutes les 6 heures.
 
 ### Historique
