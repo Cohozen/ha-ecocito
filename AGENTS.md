@@ -50,3 +50,11 @@
 - Pour mettre une branche à jour avec `main`, rebase-la sur `main`. Ne merge jamais `main` dans la branche.
 - Fusionne les PR en « rebase and merge », pas en merge commit ni en squash.
 <!-- socle:end -->
+
+## Projet
+
+- Intégration Home Assistant publiée via HACS. Domaine `ha_ecocito` (le domaine `ecocito` reste à l'intégration d'origine).
+- Le dépôt est public : aucun sous-domaine réel, e-mail, mot de passe, export HAR, numéro de badge ni adresse dans le code, les tests, les commits ou les tickets. Les exemples utilisent `macommune` / `mytown`.
+- `api.py` n'importe rien de Home Assistant : il pourra devenir une bibliothèque PyPI.
+- Tests, dans Docker (Home Assistant exige Python 3.14) :
+  `docker run --rm -v "$PWD":/repo -w /repo python:3.14 sh -c "pip install -q -r requirements_test.txt && pytest"`
