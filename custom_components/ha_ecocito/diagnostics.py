@@ -2,20 +2,22 @@
 
 Users attach this file to public issues. It only holds fields picked one by
 one: the account, the badge and the places visited never enter it. Nor do exact
-times, which could point to a household on a collection round.
+times, which could point to a household on a collection round. Invoices are only
+counted: their numbers are never read and their amounts stay out.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
-from .api import ALL_MATERIALS
+from .api import ALL_MATERIALS, INVOICE_TYPES, MONTHS
 from .coordinator import EcocitoConfigEntry, EcocitoCoordinator
 from .exceptions import EcocitoError
-from .models import series_key
+from .models import EcocitoData, series_key
 
 VISITS_KIND = "recycling_centres"
 MAX_VISITS = 20
@@ -30,6 +32,12 @@ VISIT_FIELDS = (
     "Tarif",
     "MontantDetailTtc",
 )
+# Words kept in the format of the billed periods.
+PERIOD_WORDS = {
+    *MONTHS,
+    *("année", "annuel", "annuelle", "semestre", "trimestre", "bimestre", "mois"),
+    *("er", "ère", "nd", "nde", "e", "ème", "du", "au", "de", "à", "période"),
+}
 
 
 async def async_get_config_entry_diagnostics(
@@ -54,7 +62,37 @@ async def async_get_config_entry_diagnostics(
             kind: None if moment is None else moment.strftime("%Y-%m")
             for kind, moment in data.last_events.items()
         },
+        "invoices": {kind: _describe_invoices(data, kind) for kind in INVOICE_TYPES},
         "recycling_centre_visits": await _async_get_visits(coordinator),
+    }
+
+
+def period_format(period: str) -> str:
+    """Return a billed period with its digits and unknown words masked.
+
+    Each portal words its periods, so the text could hold anything.
+    """
+    return re.sub(
+        r"[^\W\d_]+",
+        lambda word: word[0] if word[0].lower() in PERIOD_WORDS else "x",
+        re.sub(r"\d", "9", period),
+    )
+
+
+def _describe_invoices(data: EcocitoData, kind: str) -> dict[str, Any]:
+    """Return the number of invoices by year, or tell why they are missing."""
+    if kind in data.invoice_errors:
+        return {"error": data.invoice_errors[kind]}
+    years = data.invoices[kind]
+    return {
+        "counts": {year: len(invoices) for year, invoices in years.items()},
+        "period_formats": sorted(
+            {
+                period_format(invoice.period)
+                for invoices in years.values()
+                for invoice in invoices
+            }
+        ),
     }
 
 

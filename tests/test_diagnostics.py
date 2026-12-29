@@ -16,10 +16,15 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 )
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
+from custom_components.ha_ecocito.diagnostics import period_format
+
 from .conftest import MockPortal
 from .const import (
+    INVOICE_ID,
+    INVOICE_NUMBER,
     LAST_EVENTS,
     MATERIALS,
+    PORTAL_INVOICES,
     PRIVATE_ROW_FIELDS,
     SUBDOMAIN,
     USER_INPUT,
@@ -43,6 +48,13 @@ async def _download(
         *USER_INPUT.values(),
         *PRIVATE_ROW_FIELDS.values(),
         *(moment[:10] for moment in LAST_EVENTS.values()),
+        INVOICE_ID,
+        INVOICE_NUMBER,
+        *(
+            invoice.amount
+            for invoices in PORTAL_INVOICES.values()
+            for invoice in invoices
+        ),
     ]
     assert [value for value in private if str(value).lower() in text] == []
     return export["data"]
@@ -71,6 +83,20 @@ async def test_diagnostics(
         "drop_off_points": None,
         "recycling_centres": "2026-02",
     }
+    assert data["invoices"] == {
+        "collections": {
+            "counts": {"2024": 1, "2025": 2, "2026": 0},
+            "period_formats": [
+                "9999 - 9er semestre",
+                "9999 - 9nd semestre",
+                "9999 - Année",
+            ],
+        },
+        "recycling_centres": {
+            "counts": {"2025": 0, "2026": 0},
+            "period_formats": [],
+        },
+    }
     assert data["recycling_centre_visits"] == {"rows": [VISIT_QUANTITIES]}
     url = aioclient_mock.mock_calls[-1][1]
     assert url.query["take"] == "20"
@@ -93,6 +119,38 @@ async def test_diagnostics_after_failed_update(
 
     assert data["last_update_error"] == "UpdateFailed"
     assert data["recycling_centre_visits"] == {"error": "EcocitoConnectionError"}
+
+
+async def test_diagnostics_with_unreadable_invoices(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    mock_portal: MockPortal,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Name the error of the invoices, and keep the rest."""
+    mock_portal(invoices={"status": 404})
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    data = await _download(hass, hass_client, mock_config_entry)
+
+    error = {"error": "EcocitoConnectionError"}
+    assert data["invoices"] == {"collections": error, "recycling_centres": error}
+    assert data["last_update_error"] is None
+
+
+@pytest.mark.parametrize(
+    ("period", "expected"),
+    [
+        ("2026 - 1er semestre", "9999 - 9er semestre"),
+        ("Du 01/07/2025 au 31/12/2025", "Du 99/99/9999 au 99/99/9999"),
+        ("janvier 2026", "janvier 9999"),
+        ("2026 - 3 example street, Someone", "9999 - 9 x x, x"),
+    ],
+)
+def test_period_format(period: str, expected: str) -> None:
+    """Keep the shape of a period and the words that name one."""
+    assert period_format(period) == expected
 
 
 @pytest.mark.parametrize(
