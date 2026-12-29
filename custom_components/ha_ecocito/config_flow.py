@@ -116,7 +116,7 @@ class EcocitoConfigFlow(ConfigFlow, domain=DOMAIN):
         self, subdomain: str, username: str, password: str
     ) -> str | None:
         """Log in and read a portal page; return the error key on failure."""
-        session = async_create_clientsession(self.hass)
+        session = async_create_clientsession(self.hass, auto_cleanup=False)
         client = EcocitoClient(session, subdomain, username, password)
         try:
             await client.async_login()
@@ -129,5 +129,5 @@ class EcocitoConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.exception("Unexpected answer from the Ecocito portal")
             return "unknown"
         finally:
-            await session.close()
+            session.detach()
         return None

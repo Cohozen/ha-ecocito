@@ -10,6 +10,7 @@ from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -77,6 +78,35 @@ async def test_user_flow_errors(
         result["flow_id"], USER_INPUT
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize("response", [{}, *(login[0] for login in FAILED_LOGINS)])
+async def test_login_session_is_detached(
+    hass: HomeAssistant, mock_portal: MockPortal, response: dict[str, object]
+) -> None:
+    """Detach the session after the login: Home Assistant forbids closing it."""
+    mock_portal(**response)
+    sessions: list[aiohttp.ClientSession] = []
+
+    def create_session(*args: object, **kwargs: object) -> aiohttp.ClientSession:
+        assert kwargs == {"auto_cleanup": False}
+        sessions.append(async_create_clientsession(*args, **kwargs))
+        return sessions[-1]
+
+    with (
+        patch(
+            "custom_components.ha_ecocito.config_flow.async_create_clientsession",
+            side_effect=create_session,
+        ),
+        patch.object(aiohttp.ClientSession, "close") as mock_close,
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}
+        )
+        await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+
+    mock_close.assert_not_called()
+    assert [session.closed for session in sessions] == [True]
 
 
 async def test_user_flow_invalid_subdomain(
