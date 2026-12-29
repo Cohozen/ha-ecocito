@@ -1,7 +1,8 @@
 """Diagnostics export of the Ecocito integration.
 
 Users attach this file to public issues. It only holds fields picked one by
-one: the account, the badge and the places visited never enter it.
+one: the account, the badge and the places visited never enter it. Nor do exact
+times, which could point to a household on a collection round.
 """
 
 from __future__ import annotations
@@ -20,7 +21,6 @@ VISITS_KIND = "recycling_centres"
 MAX_VISITS = 20
 # Tells whether a portal fills the weight and the cost of the visits.
 VISIT_FIELDS = (
-    "DATE_DONNEE",
     "QUANTITE_BRUTE",
     "QUANTITE_VIDE",
     "QUANTITE_NETTE",
@@ -50,7 +50,10 @@ async def async_get_config_entry_diagnostics(
         "history": {
             series_key(series): years for series, years in data.history.items()
         },
-        "last_events": data.last_events,
+        "last_event_months": {
+            kind: None if moment is None else moment.strftime("%Y-%m")
+            for kind, moment in data.last_events.items()
+        },
         "recycling_centre_visits": await _async_get_visits(coordinator),
     }
 

@@ -42,6 +42,7 @@ async def _download(
         entry.unique_id,
         *USER_INPUT.values(),
         *PRIVATE_ROW_FIELDS.values(),
+        *(moment[:10] for moment in LAST_EVENTS.values()),
     ]
     assert [value for value in private if str(value).lower() in text] == []
     return export["data"]
@@ -65,10 +66,12 @@ async def test_diagnostics(
     assert data["year"] == 2026
     assert data["materials"] == {str(key): name for key, name in MATERIALS.items()}
     assert data["history"]["collections_28"]["2025"] == [1] * 12
-    assert data["last_events"]["collections"] == "2026-06-12T05:42:10+02:00"
-    assert data["recycling_centre_visits"] == {
-        "rows": [{"DATE_DONNEE": LAST_EVENTS["recycling_centres"], **VISIT_QUANTITIES}]
+    assert data["last_event_months"] == {
+        "collections": "2026-06",
+        "drop_off_points": None,
+        "recycling_centres": "2026-02",
     }
+    assert data["recycling_centre_visits"] == {"rows": [VISIT_QUANTITIES]}
     url = aioclient_mock.mock_calls[-1][1]
     assert url.query["take"] == "20"
     assert url.query["dateDebut"] == "2025-01-01T00:00:00.000Z"

@@ -58,9 +58,9 @@ Le poids et le coût des passages en déchèterie n'ont pas de capteur. Sur le p
 
 ### Diagnostics
 
-**Paramètres → Appareils et services → Ecocito**, puis **Télécharger les diagnostics** dans le menu du compte. Le fichier contient les types de déchets, les nombres mensuels, les dates des derniers événements, ainsi que la date, les quantités et les montants des 20 derniers passages en déchèterie.
+**Paramètres → Appareils et services → Ecocito**, puis **Télécharger les diagnostics** dans le menu du compte. Le fichier contient les types de déchets, les nombres mensuels, le mois des derniers événements, ainsi que les quantités et les montants des passages en déchèterie récents (20 au plus).
 
-Il ne contient ni le nom du portail, ni l'adresse e-mail, ni le mot de passe, ni les numéros de badge, ni les lieux.
+Il ne contient ni le nom du portail, ni l'adresse e-mail, ni le mot de passe, ni les numéros de badge, ni les lieux, ni les dates exactes.
 
 ## Confidentialité
 
