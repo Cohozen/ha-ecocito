@@ -1,2 +1,4 @@
+# Versions Home Assistant ships with; keep the tag in line with the package below.
+-c https://raw.githubusercontent.com/home-assistant/core/2026.10.4/homeassistant/package_constraints.txt
 pytest-homeassistant-custom-component==0.13.375
 ruff==0.17.7
