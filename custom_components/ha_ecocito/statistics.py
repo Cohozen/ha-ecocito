@@ -14,6 +14,7 @@ from homeassistant.components.recorder.models import (
 )
 from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
+    get_last_statistics,
     statistics_during_period,
 )
 from homeassistant.config_entries import ConfigEntry
@@ -74,20 +75,28 @@ async def async_import_history(
 async def async_import_invoices(
     hass: HomeAssistant, entry: ConfigEntry, data: EcocitoData
 ) -> None:
-    """Write the total of every billed year at its start, like the history."""
+    """Write the total of every billed year at its start, like the history.
+
+    A kind never billed has no statistic. Once it has one, it is still written
+    without any invoice left, to clear the cost of a withdrawn invoice.
+    """
     now = dt_util.now()
     time_zone = dt_util.get_default_time_zone()
-    for kind in data.billed_kinds():
+    billed = data.billed_kinds()
+    for kind, invoices_by_year in data.invoices.items():
+        invoices_id = statistic_id(entry, f"invoices_{kind}")
+        if kind not in billed and not await _async_has_rows(hass, invoices_id):
+            continue
         years = [
             (
                 datetime(year, 1, 1, tzinfo=time_zone),
                 sum((invoice.amount for invoice in invoices), Decimal(0)),
             )
-            for year, invoices in sorted(data.invoices[kind].items())
+            for year, invoices in sorted(invoices_by_year.items())
         ]
         await _async_import_values(
             hass,
-            statistic_id(entry, f"invoices_{kind}"),
+            invoices_id,
             f"{entry.title} {INVOICE_NAMES[kind]}",
             [(start, amount) for start, amount in years if start <= now],
             CURRENCY,
@@ -121,6 +130,13 @@ async def _async_import_values(
         ),
         rows,
     )
+
+
+async def _async_has_rows(hass: HomeAssistant, statistic_id: str) -> bool:
+    stats = await get_instance(hass).async_add_executor_job(
+        get_last_statistics, hass, 1, statistic_id, False, {"state"}
+    )
+    return bool(stats)
 
 
 async def _async_sum_before(

@@ -237,13 +237,17 @@ async def test_import_before_new_year_in_home_assistant(
     mock_portal: MockPortal,
     mock_config_entry: MockConfigEntry,
 ) -> None:
-    """Skip a series whose only events are in a month not started locally."""
+    """Skip events and invoices of a period not started locally."""
     await hass.config.async_set_time_zone("Pacific/Honolulu")
     freezer.move_to("2026-01-01T08:00:00+00:00")
     mock_config_entry.add_to_hass(hass)
 
     january_only = {("collections", 2026, -1): [1] + [0] * 11}
-    with patch.dict(PORTAL_COUNTS, january_only, clear=True):
+    new_invoice = {(1, 2026): [Invoice(Decimal("15.30"), "2026 - Année")]}
+    with (
+        patch.dict(PORTAL_COUNTS, january_only, clear=True),
+        patch.dict(PORTAL_INVOICES, new_invoice, clear=True),
+    ):
         assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
@@ -493,6 +497,25 @@ async def test_recycling_centre_invoices(
     assert states["last_invoice_recycling_centres"] == "15.30"
     costs = await _yearly_costs(hass, mock_config_entry, "recycling_centres")
     assert costs[-1] == (2026, 15.3, 15.3)
+
+
+async def test_cancelled_invoice_clears_its_cost(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Set the cost back to zero when the portal withdraws the only invoice."""
+    await hass.config.async_set_time_zone("UTC")
+    mock_config_entry.add_to_hass(hass)
+    with patch.dict(
+        PORTAL_INVOICES, {(1, 2026): [Invoice(Decimal("15.30"), "2026 - Année")]}
+    ):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    costs = await _yearly_costs(hass, mock_config_entry, "recycling_centres")
+    assert costs[-1] == (2026, 15.3, 15.3)
+
+    await mock_config_entry.runtime_data.async_refresh()
+
+    costs = await _yearly_costs(hass, mock_config_entry, "recycling_centres")
+    assert costs[-1] == (2026, 0, 0)
 
 
 async def test_recycling_centre_invoice_after_a_gap(
