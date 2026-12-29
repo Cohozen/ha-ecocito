@@ -22,7 +22,7 @@ from .const import DOMAIN, MAX_HISTORY_YEARS, UPDATE_INTERVAL
 from .exceptions import EcocitoAuthError, EcocitoError
 from .invoice import Invoice
 from .models import EcocitoData, Series
-from .statistics import async_import_history
+from .statistics import async_import_history, async_import_invoices
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -110,6 +110,7 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
             },
         )
         await async_import_history(self.hass, self.config_entry, data)
+        await async_import_invoices(self.hass, self.config_entry, data)
         return data
 
     async def _async_fetch_history(

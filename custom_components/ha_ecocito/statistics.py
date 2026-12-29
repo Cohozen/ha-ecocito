@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.models import (
@@ -19,19 +21,23 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .api import ALL_MATERIALS
-from .const import DOMAIN
-from .models import EcocitoData, Series, series_key
+from .const import CURRENCY, DOMAIN
+from .models import EcocitoData, series_key
 
 KIND_NAMES = {
     "collections": "collections",
     "drop_off_points": "drop-off point deposits",
     "recycling_centres": "recycling centre visits",
 }
+INVOICE_NAMES = {
+    "collections": "collection invoices",
+    "recycling_centres": "recycling centre invoices",
+}
 
 
-def statistic_id(entry: ConfigEntry, series: Series) -> str:
-    """Return the external statistic id of a series."""
-    return f"{DOMAIN}:{entry.entry_id.lower()}_{series_key(series)}"
+def statistic_id(entry: ConfigEntry, key: str) -> str:
+    """Return the external statistic id of a series or invoice key."""
+    return f"{DOMAIN}:{entry.entry_id.lower()}_{key}"
 
 
 async def async_import_history(
@@ -60,21 +66,48 @@ async def async_import_history(
         if not months:
             # The portal's year can start before Home Assistant's.
             continue
-        await _async_import_values(hass, statistic_id(entry, series), name, months)
+        await _async_import_values(
+            hass, statistic_id(entry, series_key(series)), name, months
+        )
+
+
+async def async_import_invoices(
+    hass: HomeAssistant, entry: ConfigEntry, data: EcocitoData
+) -> None:
+    """Write the total of every billed year at its start, like the history."""
+    now = dt_util.now()
+    time_zone = dt_util.get_default_time_zone()
+    for kind in data.billed_kinds():
+        years = [
+            (
+                datetime(year, 1, 1, tzinfo=time_zone),
+                sum((invoice.amount for invoice in invoices), Decimal(0)),
+            )
+            for year, invoices in sorted(data.invoices[kind].items())
+        ]
+        await _async_import_values(
+            hass,
+            statistic_id(entry, f"invoices_{kind}"),
+            f"{entry.title} {INVOICE_NAMES[kind]}",
+            [(start, amount) for start, amount in years if start <= now],
+            CURRENCY,
+        )
 
 
 async def _async_import_values(
     hass: HomeAssistant,
     statistic_id: str,
     name: str,
-    values: list[tuple[datetime, int]],
+    values: Sequence[tuple[datetime, int | Decimal]],
+    unit: str | None = None,
 ) -> None:
     """Write a statistics row per dated value, oldest first."""
-    total = await _async_sum_before(hass, statistic_id, values[0][0])
+    # Decimal, so that adding amounts does not drift.
+    total = Decimal(str(await _async_sum_before(hass, statistic_id, values[0][0])))
     rows: list[StatisticData] = []
     for start, value in values:
         total += value
-        rows.append(StatisticData(start=start, state=value, sum=total))
+        rows.append(StatisticData(start=start, state=float(value), sum=float(total)))
     async_add_external_statistics(
         hass,
         StatisticMetaData(
@@ -84,7 +117,7 @@ async def _async_import_values(
             source=DOMAIN,
             statistic_id=statistic_id,
             unit_class=None,
-            unit_of_measurement=None,
+            unit_of_measurement=unit,
         ),
         rows,
     )

@@ -65,6 +65,28 @@ def _requested_invoices(aioclient_mock: AiohttpClientMocker) -> set[tuple[int, i
     }
 
 
+async def _yearly_costs(
+    hass: HomeAssistant, entry: MockConfigEntry, kind: str
+) -> list[tuple[int, float, float]]:
+    """Return the year, state and sum of the invoice statistics."""
+    await async_wait_recording_done(hass)
+    statistic_id = f"{DOMAIN}:{entry.entry_id.lower()}_invoices_{kind}"
+    stats = await hass.async_add_executor_job(
+        statistics_during_period,
+        hass,
+        datetime(2000, 1, 1, tzinfo=UTC),
+        None,
+        {statistic_id},
+        "hour",
+        None,
+        {"state", "sum"},
+    )
+    return [
+        (datetime.fromtimestamp(row["start"], UTC).year, row["state"], row["sum"])
+        for row in stats.get(statistic_id, [])
+    ]
+
+
 def _sensor_states(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, str]:
     """Return the sensor states by unique id, without the entry id prefix."""
     registry = er.async_get(hass)
@@ -404,6 +426,22 @@ async def test_invoices_billed_the_year_after(
     assert states["last_invoice_collections"] == "1234.56"
 
 
+async def test_invoice_statistics(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Write one row per billed year, and none for a kind never billed."""
+    await hass.config.async_set_time_zone("UTC")
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    assert await _yearly_costs(hass, mock_config_entry, "collections") == [
+        (2024, 70.1, 70.1),
+        (2025, 1314.61, 1384.71),
+        (2026, 0, 1384.71),
+    ]
+    assert await _yearly_costs(hass, mock_config_entry, "recycling_centres") == []
+
+
 async def test_refresh_reads_invoices_of_two_years(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
@@ -430,6 +468,8 @@ async def test_refresh_reads_invoices_of_two_years(
     }
     states = _sensor_states(hass, mock_config_entry)
     assert states["last_invoice_collections"] == "1234.56"
+    costs = await _yearly_costs(hass, mock_config_entry, "collections")
+    assert costs[1:] == [(2025, 1314.61, 1384.71), (2026, 0, 1384.71)]
 
 
 async def test_recycling_centre_invoices(
@@ -451,6 +491,8 @@ async def test_recycling_centre_invoices(
 
     states = _sensor_states(hass, mock_config_entry)
     assert states["last_invoice_recycling_centres"] == "15.30"
+    costs = await _yearly_costs(hass, mock_config_entry, "recycling_centres")
+    assert costs[-1] == (2026, 15.3, 15.3)
 
 
 async def test_recycling_centre_invoice_after_a_gap(
