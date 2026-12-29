@@ -60,24 +60,34 @@ async def async_import_history(
         if not months:
             # The portal's year can start before Home Assistant's.
             continue
-        total = await _async_sum_before(hass, statistic_id(entry, series), months[0][0])
-        rows: list[StatisticData] = []
-        for start, count in months:
-            total += count
-            rows.append(StatisticData(start=start, state=count, sum=total))
-        async_add_external_statistics(
-            hass,
-            StatisticMetaData(
-                mean_type=StatisticMeanType.NONE,
-                has_sum=True,
-                name=name,
-                source=DOMAIN,
-                statistic_id=statistic_id(entry, series),
-                unit_class=None,
-                unit_of_measurement=None,
-            ),
-            rows,
-        )
+        await _async_import_values(hass, statistic_id(entry, series), name, months)
+
+
+async def _async_import_values(
+    hass: HomeAssistant,
+    statistic_id: str,
+    name: str,
+    values: list[tuple[datetime, int]],
+) -> None:
+    """Write a statistics row per dated value, oldest first."""
+    total = await _async_sum_before(hass, statistic_id, values[0][0])
+    rows: list[StatisticData] = []
+    for start, value in values:
+        total += value
+        rows.append(StatisticData(start=start, state=value, sum=total))
+    async_add_external_statistics(
+        hass,
+        StatisticMetaData(
+            mean_type=StatisticMeanType.NONE,
+            has_sum=True,
+            name=name,
+            source=DOMAIN,
+            statistic_id=statistic_id,
+            unit_class=None,
+            unit_of_measurement=None,
+        ),
+        rows,
+    )
 
 
 async def _async_sum_before(
