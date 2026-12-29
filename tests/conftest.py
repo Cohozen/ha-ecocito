@@ -24,9 +24,11 @@ from .const import (
     MATERIALS_URL,
     PORTAL_COUNTS,
     PORTAL_URL,
+    PRIVATE_ROW_FIELDS,
     STATISTICS_PATHS,
     SUBDOMAIN,
     USER_INPUT,
+    VISIT_QUANTITIES,
 )
 
 type MockPortal = Callable[..., None]
@@ -77,7 +79,9 @@ async def _answer_event_grid(
     method: str, url: URL, data: object
 ) -> AiohttpClientMockResponse:
     last_event = LAST_EVENTS.get(EVENT_GRID_PATHS[url.path])
-    rows = [] if last_event is None else [{"ID_DONNEE": 1, "DATE_DONNEE": last_event}]
+    rows = []
+    if last_event is not None:
+        rows = [{"DATE_DONNEE": last_event, **PRIVATE_ROW_FIELDS, **VISIT_QUANTITIES}]
     return AiohttpClientMockResponse(
         method,
         url,

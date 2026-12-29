@@ -48,6 +48,16 @@ EVENT_GRID_PATHS = {
     "/Usager/Collecte/GetApportPAV": "drop_off_points",
     "/Usager/Apport/GetApport": "recycling_centres",
 }
+# Personal fields of the event rows, all invented.
+PRIVATE_ROW_FIELDS = {
+    "ID_TIERS": 987654,
+    "NUMERO_BADGE": "BADGE-0042",
+    "LATITUDE": 12.345678,
+    "LONGITUDE": 98.765432,
+    "LIBELLE_INSTALLATION": "Example centre, 1 example street",
+    "ID_UTILISATEUR_CREATION": "example-operator",
+}
+VISIT_QUANTITIES = {"QUANTITE_NETTE": 1.0, "MontantDetailTtc": "0,00 €"}
 LAST_EVENTS = {
     "collections": "2026-06-12T05:42:10",
     "recycling_centres": "2026-02-07T10:15:00.25",
