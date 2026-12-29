@@ -182,7 +182,7 @@ class EcocitoClient:
 
     async def async_get_materials(self) -> dict[int, str]:
         """Return the materials this portal collects, by id."""
-        body = await self._get(MATERIALS_PAGE_PATH, {}, "text/html")
+        body = await self._read("GET", MATERIALS_PAGE_PATH, "text/html")
         return parse_materials(body.decode())
 
     async def async_get_monthly_counts(
@@ -235,21 +235,24 @@ class EcocitoClient:
         return parse_events(data)
 
     async def _get_json(self, path: str, params: dict[str, str]) -> Any:
-        body = await self._get(path, params, "application/json")
+        body = await self._read("GET", path, "application/json", params=params)
         try:
             return json.loads(body)
         except ValueError as err:
             raise EcocitoError(f"GET {path} returned invalid JSON") from err
 
-    async def _get(self, path: str, params: dict[str, str], content_type: str) -> bytes:
-        response, body = await self._request("GET", path, params=params)
+    async def _read(
+        self, method: str, path: str, content_type: str, **kwargs: Any
+    ) -> bytes:
+        """Return the body of an authenticated page or data request."""
+        response, body = await self._request(method, path, **kwargs)
         if response.status in (301, 302, 303, 307, 308):
             location = response.headers.get("Location", "")
             if LOGIN_PATH in location:
                 raise EcocitoAuthError("The portal session is not authenticated")
-            raise EcocitoConnectionError(f"GET {path} redirected to {location}")
+            raise EcocitoConnectionError(f"{method} {path} redirected to {location}")
         if response.content_type != content_type:
-            raise EcocitoError(f"GET {path} returned {response.content_type}")
+            raise EcocitoError(f"{method} {path} returned {response.content_type}")
         return body
 
     async def _request(
