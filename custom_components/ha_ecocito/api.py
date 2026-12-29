@@ -101,14 +101,22 @@ def parse_monthly_counts(data: Any) -> list[int]:
         raise EcocitoError(f"Unexpected monthly statistics: {err}") from err
 
 
-def parse_last_event(data: Any) -> datetime | None:
-    """Return the date of the first row of an event list, None without rows."""
+def parse_events(data: Any) -> list[dict[str, Any]]:
+    """Return the rows of an event list."""
     try:
         rows = data["data"]
-        if not isinstance(rows, list):
-            raise TypeError(f"rows are {type(rows).__name__}, not a list")
-        if not rows:
-            return None
+    except (KeyError, TypeError) as err:
+        raise EcocitoError(f"Unexpected event list: {err}") from err
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise EcocitoError("Unexpected event list: the rows are not a list of objects")
+    return rows
+
+
+def parse_last_event(rows: list[dict[str, Any]]) -> datetime | None:
+    """Return the date of the first row of an event list, None without rows."""
+    if not rows:
+        return None
+    try:
         moment = datetime.fromisoformat(rows[0][EVENT_DATE_FIELD])
     except (KeyError, TypeError, ValueError) as err:
         raise EcocitoError(f"Unexpected event list: {err}") from err
@@ -198,6 +206,14 @@ class EcocitoClient:
         self, kind: str, first_year: int, last_year: int
     ) -> datetime | None:
         """Return the date of the latest event of a kind between two years."""
+        return parse_last_event(
+            await self.async_get_latest_events(kind, first_year, last_year, 1)
+        )
+
+    async def async_get_latest_events(
+        self, kind: str, first_year: int, last_year: int, count: int
+    ) -> list[dict[str, Any]]:
+        """Return the raw rows of the latest events of a kind, newest first."""
         path = EVENT_GRIDS[kind]
         start, _ = year_bounds(first_year)
         _, end = year_bounds(last_year)
@@ -206,7 +222,7 @@ class EcocitoClient:
             path,
             {
                 "skip": "0",
-                "take": "1",
+                "take": str(count),
                 "requireTotalCount": "false",
                 "sort": json.dumps(sort, separators=(",", ":")),
                 "dateDebut": start,
@@ -216,7 +232,7 @@ class EcocitoClient:
                 "idMatiere": str(ALL_MATERIALS),
             },
         )
-        return parse_last_event(data)
+        return parse_events(data)
 
     async def _get_json(self, path: str, params: dict[str, str]) -> Any:
         body = await self._get(path, params, "application/json")

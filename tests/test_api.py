@@ -18,6 +18,7 @@ from custom_components.ha_ecocito.api import (
     PORTAL_TIMEZONE,
     EcocitoClient,
     normalize_subdomain,
+    parse_events,
     parse_last_event,
     parse_materials,
     parse_monthly_counts,
@@ -123,15 +124,15 @@ def test_parse_materials_without_filter() -> None:
 
 def test_parse_last_event_in_portal_time() -> None:
     """Read the date of the first row as a time in France."""
-    data = {"data": [{"DATE_DONNEE": "2026-06-12T05:42:10"}], "totalCount": 1}
-    assert parse_last_event(data) == datetime(
+    rows = [{"DATE_DONNEE": "2026-06-12T05:42:10"}]
+    assert parse_last_event(rows) == datetime(
         2026, 6, 12, 5, 42, 10, tzinfo=PORTAL_TIMEZONE
     )
 
 
 def test_parse_last_event_without_rows() -> None:
     """Return None when the account has no event in the range."""
-    assert parse_last_event({"data": [], "totalCount": 0}) is None
+    assert parse_last_event(parse_events({"data": [], "totalCount": 0})) is None
 
 
 @pytest.mark.parametrize(
@@ -141,6 +142,7 @@ def test_parse_last_event_without_rows() -> None:
         {"rows": []},
         {"data": None, "totalCount": 1},
         {"data": {}},
+        {"data": ["2026-06-12T05:42:10"]},
         {"data": [{"DATE": "2026-06-12T05:42:10"}]},
         {"data": [{"DATE_DONNEE": "12/06/2026"}]},
         {"data": [{"DATE_DONNEE": None}]},
@@ -149,7 +151,7 @@ def test_parse_last_event_without_rows() -> None:
 def test_parse_last_event_rejects_other_formats(data: object) -> None:
     """Fail loudly when the portal changes its event lists."""
     with pytest.raises(EcocitoError):
-        parse_last_event(data)
+        parse_last_event(parse_events(data))
 
 
 @pytest.fixture
