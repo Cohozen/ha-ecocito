@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from datetime import datetime
+from decimal import Decimal
 import json
 
 import aiohttp
@@ -18,7 +19,9 @@ from custom_components.ha_ecocito.api import (
     PORTAL_TIMEZONE,
     EcocitoClient,
     normalize_subdomain,
+    parse_amount,
     parse_events,
+    parse_invoices,
     parse_last_event,
     parse_materials,
     parse_monthly_counts,
@@ -29,9 +32,21 @@ from custom_components.ha_ecocito.exceptions import (
     EcocitoConnectionError,
     EcocitoError,
 )
+from custom_components.ha_ecocito.invoice import Invoice
 
 from .conftest import HTML_HEADERS, JSON_HEADERS, MockPortal
-from .const import LOGIN_URL, MATERIALS, MATERIALS_PAGE, SUBDOMAIN, USER_INPUT
+from .const import (
+    INVOICE_ID,
+    INVOICE_NUMBER,
+    INVOICES_URL,
+    LOGIN_URL,
+    MATERIALS,
+    MATERIALS_PAGE,
+    PORTAL_INVOICES,
+    SUBDOMAIN,
+    USER_INPUT,
+    invoice_page,
+)
 
 
 @pytest.mark.parametrize(
@@ -154,6 +169,90 @@ def test_parse_last_event_rejects_other_formats(data: object) -> None:
         parse_last_event(parse_events(data))
 
 
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("12,34€ TTC", "12.34"),
+        (" 12,34 € ", "12.34"),
+        ("0,10€ TTC", "0.10"),
+        ("12,5€", "12.5"),
+        ("12€ TTC", "12"),
+        ("1234,56€ TTC", "1234.56"),
+        ("1 234,56€ TTC", "1234.56"),
+        ("1\u00a0234\u00a0567,89\u00a0€\u00a0TTC", "1234567.89"),
+        ("1\u202f234,56€ TTC", "1234.56"),
+        ("-12,34€ TTC", "-12.34"),
+    ],
+)
+def test_parse_amount(text: str, amount: str) -> None:
+    """Read French amounts exactly, with grouped thousands."""
+    assert parse_amount(text) == Decimal(amount)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "€",
+        "12,34",
+        "12.34€",
+        "1.234,56€",
+        "12,345€",
+        "12 34,56€",
+        "12,34$",
+        "12,34€ HT",
+        "1 example street",
+    ],
+)
+def test_parse_amount_rejects_other_formats(text: str) -> None:
+    """Fail on anything ambiguous, without repeating the text."""
+    with pytest.raises(EcocitoError) as error:
+        parse_amount(text)
+    assert not text or text not in str(error.value)
+
+
+def test_parse_invoices() -> None:
+    """Read the amount and the period only, in the order of the portal."""
+    invoices = PORTAL_INVOICES[2, 2025]
+    assert parse_invoices(invoice_page(2, invoices), 2) == invoices
+
+
+def test_parse_invoices_unescapes_the_period() -> None:
+    """Decode the HTML entities of the period."""
+    page = invoice_page(2, [Invoice(Decimal("1.00"), " 2025 - Ann&#233;e ")])
+    assert parse_invoices(page, 2) == [Invoice(Decimal("1.00"), "2025 - Année")]
+
+
+def test_parse_invoices_of_an_empty_year() -> None:
+    """Return no invoice when the portal says so."""
+    assert parse_invoices(invoice_page(1, []), 1) == []
+
+
+INVOICES_2025 = invoice_page(2, PORTAL_INVOICES[2, 2025])
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "",
+        "<html><body>Maintenance</body></html>",
+        invoice_page(1, []),
+        INVOICES_2025.replace('id="sous-titre-1"', 'id="montant"', 1),
+        INVOICES_2025.replace('id="sous-titre-2"', 'id="periode"', 1),
+        INVOICES_2025.replace("2025 - 2nd semestre", " "),
+        INVOICES_2025.replace("€", "$"),
+        INVOICES_2025.replace("</article>", "", 1),
+        INVOICES_2025.replace("</article>", ""),
+    ],
+)
+def test_parse_invoices_rejects_other_formats(page: str) -> None:
+    """Never take an unreadable page for a year without invoices."""
+    with pytest.raises(EcocitoError) as error:
+        parse_invoices(page, 2)
+    assert INVOICE_NUMBER not in str(error.value)
+    assert INVOICE_ID not in str(error.value)
+
+
 @pytest.fixture
 async def client(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
@@ -258,3 +357,44 @@ async def test_get_last_event(
     assert url.query["charger"] == "true"
     assert url.query["take"] == "1"
     assert json.loads(url.query["sort"]) == [{"selector": "DATE_DONNEE", "desc": True}]
+
+
+async def test_get_invoices(
+    client: EcocitoClient, aioclient_mock: AiohttpClientMocker, mock_portal: MockPortal
+) -> None:
+    """Post the year and the portal type of the kind."""
+    assert (
+        await client.async_get_invoices("collections", 2025) == PORTAL_INVOICES[2, 2025]
+    )
+    method, url, data, headers = aioclient_mock.mock_calls[-1]
+    assert (method, str(url)) == ("POST", INVOICES_URL)
+    assert data == {"annee": "2025", "typeFacture": "2"}
+    assert headers == {"X-Requested-With": "XMLHttpRequest"}
+
+    assert await client.async_get_invoices("recycling_centres", 2025) == []
+    assert aioclient_mock.mock_calls[-1][2]["typeFacture"] == "1"
+
+
+@pytest.mark.parametrize(
+    ("response", "error"),
+    [
+        (
+            {"status": 302, "headers": {"Location": "/Usager/Profil/Connexion"}},
+            EcocitoAuthError,
+        ),
+        ({"status": 404}, EcocitoConnectionError),
+        ({"json": {}, "headers": JSON_HEADERS}, EcocitoError),
+        ({"content": b"\xff", "headers": HTML_HEADERS}, EcocitoError),
+    ],
+)
+async def test_get_invoices_errors(
+    client: EcocitoClient,
+    mock_portal: MockPortal,
+    response: dict[str, object],
+    error: type[Exception],
+) -> None:
+    """Turn every failure into an Ecocito error."""
+    mock_portal(invoices=response)
+
+    with pytest.raises(error):
+        await client.async_get_invoices("collections", 2025)

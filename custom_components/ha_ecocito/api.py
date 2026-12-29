@@ -8,6 +8,7 @@ Home Assistant so it can move to its own package later.
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 import html
 import json
 import re
@@ -18,6 +19,7 @@ import aiohttp
 from yarl import URL
 
 from .exceptions import EcocitoAuthError, EcocitoConnectionError, EcocitoError
+from .invoice import Invoice
 
 LOGIN_PATH = "/Usager/Profil/Connexion"
 MATERIALS_PAGE_PATH = "/Usager/Collecte"
@@ -38,6 +40,9 @@ EVENT_GRIDS = {
     "drop_off_points": "/Usager/Collecte/GetApportPAV",
     "recycling_centres": "/Usager/Apport/GetApport",
 }
+INVOICES_PATH = "/Usager/Facture/RenderPartialViewFacture"
+# Invoice types of the portal, by the kind of statistics they bill.
+INVOICE_TYPES = {"collections": 2, "recycling_centres": 1}
 EVENT_DATE_FIELD = "DATE_DONNEE"
 MONTHS = (
     "janvier",
@@ -61,6 +66,13 @@ _MATERIAL_SELECT = re.compile(
     r'<select[^>]*\bid="Filtres_IdMatiere"[^>]*>(.*?)</select>', re.DOTALL
 )
 _OPTION = re.compile(r'<option[^>]*\bvalue="(-?\d+)"[^>]*>([^<]*)</option>')
+_INVOICE = re.compile(r"<article\b.*?</article>", re.DOTALL)
+_INVOICE_AMOUNT = re.compile(r'<span[^>]*\bid="sous-titre-1"[^>]*>([^<]*)</span>')
+_INVOICE_PERIOD = re.compile(r'<span[^>]*\bid="sous-titre-2"[^>]*>([^<]*)</span>')
+# French amounts: \s also matches the no-break spaces that group thousands.
+_AMOUNT = re.compile(
+    r"(-?)\s?([0-9]{1,3}(?:\s[0-9]{3})+|[0-9]+)(?:,([0-9]{1,2}))?\s*€(?:\s*TTC)?"
+)
 
 
 def normalize_subdomain(value: str) -> str:
@@ -135,6 +147,41 @@ def parse_materials(page: str) -> dict[int, str]:
         for value, label in _OPTION.findall(select.group(1))
         if int(value) != ALL_MATERIALS
     }
+
+
+def parse_amount(text: str) -> Decimal:
+    """Return an amount in euros, such as '1 234,56€ TTC'."""
+    match = _AMOUNT.fullmatch(text.strip())
+    if match is None:
+        # The text stays out of the message: it may be personal data.
+        raise EcocitoError("Unexpected invoice list: unreadable amount")
+    sign, units, cents = match.groups()
+    return Decimal(f"{sign}{''.join(units.split())}.{cents or '0'}")
+
+
+def parse_invoices(page: str, invoice_type: int) -> list[Invoice]:
+    """Return the invoices of a list, in the order of the portal: newest first.
+
+    An empty list has an explicit marker, so a page with neither the marker nor
+    an invoice is an error.
+    """
+    articles = _INVOICE.findall(page)
+    if len(articles) != page.count("<article"):
+        raise EcocitoError("Unexpected invoice list: unclosed invoice")
+    if not articles and f'id="divAucunElement{invoice_type}"' not in page:
+        raise EcocitoError("Unexpected invoice list: no invoice and no empty marker")
+    return [_parse_invoice(article) for article in articles]
+
+
+def _parse_invoice(article: str) -> Invoice:
+    amount = _INVOICE_AMOUNT.search(article)
+    period = _INVOICE_PERIOD.search(article)
+    if amount is None or period is None or not period.group(1).strip():
+        raise EcocitoError("Unexpected invoice list: missing amount or period")
+    return Invoice(
+        amount=parse_amount(html.unescape(amount.group(1))),
+        period=html.unescape(period.group(1)).strip(),
+    )
 
 
 class EcocitoClient:
@@ -233,6 +280,23 @@ class EcocitoClient:
             },
         )
         return parse_events(data)
+
+    async def async_get_invoices(self, kind: str, year: int) -> list[Invoice]:
+        """Return the invoices of a kind for a billed year, newest first."""
+        invoice_type = INVOICE_TYPES[kind]
+        body = await self._read(
+            "POST",
+            INVOICES_PATH,
+            "text/html",
+            data={"annee": str(year), "typeFacture": str(invoice_type)},
+            # Sent by the portal page.
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        try:
+            page = body.decode()
+        except UnicodeDecodeError as err:
+            raise EcocitoError("Unexpected invoice list: not UTF-8") from err
+        return parse_invoices(page, invoice_type)
 
     async def _get_json(self, path: str, params: dict[str, str]) -> Any:
         body = await self._read("GET", path, "application/json", params=params)
