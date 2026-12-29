@@ -1,0 +1,46 @@
+name: Signaler un bug
+description: L'intégration ne fonctionne pas ou affiche une valeur fausse.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Ce ticket est public.** N'y mettez ni e-mail, ni mot de passe, ni adresse, ni numéro de badge, ni numéro de facture, ni export HAR.
+  - type: textarea
+    id: description
+    attributes:
+      label: Que se passe-t-il ?
+      description: Décrivez ce que vous voyez, ce que vous attendiez, et ce que le portail Ecocito affiche.
+    validations:
+      required: true
+  - type: input
+    id: integration-version
+    attributes:
+      label: Version de l'intégration
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: home-assistant-version
+    attributes:
+      label: Version de Home Assistant
+      placeholder: 2026.12.3
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Export de diagnostics
+      description: >-
+        Paramètres → Appareils et services → Ecocito, puis Télécharger les diagnostics dans le menu du compte.
+        Glissez le fichier ici. Il ne contient ni le nom du portail, ni vos identifiants. Home Assistant y ajoute
+        sa version, votre fuseau horaire et la liste de vos intégrations personnalisées.
+        Si la connexion échoue, laissez ce champ vide.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Journaux
+      description: >-
+        Paramètres → Système → Journaux, lignes contenant `ha_ecocito`.
+        Remplacez le nom de votre portail et votre e-mail avant de coller.
+      render: text
