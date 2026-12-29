@@ -59,6 +59,7 @@ Les statistiques sont mensuelles : l'historique ne garde pas la date exacte de c
 Le total facturé de chaque année est enregistré dans les statistiques à long terme, en euros, à la date du 1er janvier : une statistique pour la collecte des déchets, une autre pour la déchèterie si le compte a au moins une facture de ce type. Pour l'afficher, ajoutez une carte **Graphique de statistiques** avec la statistique « Ecocito … collection invoices », la période **Année** et le type **Variation**.
 
 - L'année est celle de la période facturée, pas celle de l'émission. Une période est souvent facturée l'année suivante : le total d'une année peut rester incomplet, ou à 0 €, jusqu'au début de la suivante.
+- La remontée s'arrête à la première année sans facture qui précède les événements du compte.
 - Le portail n'indique pas si une facture est payée : le capteur ne donne pas un montant à payer.
 - Les numéros de facture ne sont ni lus ni enregistrés, et les PDF ne sont pas téléchargés.
 - Si la page des factures est absente ou illisible sur votre portail, seuls les capteurs de factures deviennent indisponibles. La raison est écrite dans les journaux.

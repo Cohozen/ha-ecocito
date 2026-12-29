@@ -175,6 +175,9 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
 
         The current and previous years may not be billed yet, and an account
         can go years without a recycling centre invoice.
+
+        ponytail: without events in the account, an older invoice behind an
+        empty year is skipped; read all MAX_HISTORY_YEARS if that happens.
         """
         optional_from = min(first_active_year, current_year - 1)
         history: dict[int, list[Invoice]] = {}
