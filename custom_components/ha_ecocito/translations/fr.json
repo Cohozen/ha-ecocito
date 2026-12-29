@@ -62,6 +62,22 @@
       },
       "last_recycling_centres": {
         "name": "Dernier passage en déchèterie"
+      },
+      "last_invoice_collections": {
+        "name": "Dernière facture",
+        "state_attributes": {
+          "period": {
+            "name": "Période facturée"
+          }
+        }
+      },
+      "last_invoice_recycling_centres": {
+        "name": "Dernière facture de déchèterie",
+        "state_attributes": {
+          "period": {
+            "name": "Période facturée"
+          }
+        }
       }
     }
   },

@@ -13,12 +13,14 @@ from homeassistant.util import dt as dt_util
 from .api import (
     ALL_MATERIALS,
     EVENT_GRIDS,
+    INVOICE_TYPES,
     PORTAL_TIMEZONE,
     STATISTICS_ENDPOINTS,
     EcocitoClient,
 )
 from .const import DOMAIN, MAX_HISTORY_YEARS, UPDATE_INTERVAL
 from .exceptions import EcocitoAuthError, EcocitoError
+from .invoice import Invoice
 from .models import EcocitoData, Series
 from .statistics import async_import_history
 
@@ -35,6 +37,7 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
 
     The first refresh reads every past year with activity; the next ones only
     read the current year, and the previous one in January for late entries.
+    Invoices are optional: a failure to read them only affects their entities.
     """
 
     config_entry: EcocitoConfigEntry
@@ -71,6 +74,11 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
                     years = (today.year - 1, today.year)
                 for year in years:
                     _store(history, year, await self._async_fetch_year(materials, year))
+            # Before the last events: if the portal rejected the session and not
+            # only the invoices, the next request reports it.
+            invoices, invoice_errors = await self._async_fetch_invoices(
+                today.year, min(history["collections", ALL_MATERIALS])
+            )
             last_events = {
                 kind: await self.client.async_get_last_event(
                     kind,
@@ -90,11 +98,16 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
                 translation_placeholders={"error": str(err)},
             ) from err
 
+        self._log_invoice_errors(invoice_errors)
         data = EcocitoData(
             year=today.year,
             materials=materials,
             history=history,
             last_events=last_events,
+            invoices=invoices,
+            invoice_errors={
+                kind: type(err).__name__ for kind, err in invoice_errors.items()
+            },
         )
         await async_import_history(self.hass, self.config_entry, data)
         return data
@@ -130,6 +143,55 @@ class EcocitoCoordinator(DataUpdateCoordinator[EcocitoData]):
                     )
                 counts[kind, material_id] = months
         return counts
+
+    async def _async_fetch_invoices(
+        self, current_year: int, first_active_year: int
+    ) -> tuple[dict[str, dict[int, list[Invoice]]], dict[str, EcocitoError]]:
+        """Read the invoices of every kind, or the error that prevented it."""
+        invoices: dict[str, dict[int, list[Invoice]]] = {}
+        errors: dict[str, EcocitoError] = {}
+        for kind in INVOICE_TYPES:
+            known = None if self.data is None else self.data.invoices.get(kind)
+            try:
+                if known is None:
+                    invoices[kind] = await self._async_fetch_invoice_history(
+                        kind, current_year, first_active_year
+                    )
+                else:
+                    # A period is often billed the year after.
+                    invoices[kind] = known | {
+                        year: await self.client.async_get_invoices(kind, year)
+                        for year in (current_year - 1, current_year)
+                    }
+            except EcocitoError as err:
+                errors[kind] = err
+        return invoices, errors
+
+    async def _async_fetch_invoice_history(
+        self, kind: str, current_year: int, first_active_year: int
+    ) -> dict[int, list[Invoice]]:
+        """Read past years until one without invoices, before any activity.
+
+        The current and previous years may not be billed yet, and an account
+        can go years without a recycling centre invoice.
+        """
+        optional_from = min(first_active_year, current_year - 1)
+        history: dict[int, list[Invoice]] = {}
+        for year in range(current_year, current_year - MAX_HISTORY_YEARS, -1):
+            invoices = await self.client.async_get_invoices(kind, year)
+            if not invoices and year < optional_from:
+                break
+            history[year] = invoices
+        return history
+
+    def _log_invoice_errors(self, errors: dict[str, EcocitoError]) -> None:
+        """Log when the invoices of a kind stop or start being readable."""
+        previous = {} if self.data is None else self.data.invoice_errors
+        for kind, err in errors.items():
+            if kind not in previous:
+                _LOGGER.warning("Cannot read the %s invoices: %s", kind, err)
+        for kind in previous.keys() - errors.keys():
+            _LOGGER.info("The %s invoices can be read again", kind)
 
 
 def _store(

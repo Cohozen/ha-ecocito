@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from unittest.mock import patch
 
 import aiohttp
@@ -19,6 +20,7 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
@@ -28,11 +30,22 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 )
 
 from custom_components.ha_ecocito.const import DOMAIN
+from custom_components.ha_ecocito.invoice import Invoice
 
 from .conftest import MockPortal
-from .const import LAST_EVENTS, PORTAL_COUNTS, STATISTICS_PATHS
+from .const import (
+    INVOICE_ID,
+    INVOICE_NUMBER,
+    INVOICES_URL,
+    LAST_EVENTS,
+    PORTAL_COUNTS,
+    PORTAL_INVOICES,
+    STATISTICS_PATHS,
+)
 
 SERIES_ALL = ("collections", -1)
+REJECTED = {"status": 302, "headers": {"Location": "/Usager/Profil/Connexion"}}
+CENTRE_INVOICES = {(1, 2023): [Invoice(Decimal("15.30"), "2023 - Année")]}
 
 
 def _requested_years(aioclient_mock: AiohttpClientMocker) -> set[int]:
@@ -40,6 +53,15 @@ def _requested_years(aioclient_mock: AiohttpClientMocker) -> set[int]:
         int(url.query["dateDebut"][:4])
         for method, url, _, _ in aioclient_mock.mock_calls
         if url.path in STATISTICS_PATHS
+    }
+
+
+def _requested_invoices(aioclient_mock: AiohttpClientMocker) -> set[tuple[int, int]]:
+    """Return the invoice types and years asked."""
+    return {
+        (int(data["typeFacture"]), int(data["annee"]))
+        for _, url, data, _ in aioclient_mock.mock_calls
+        if str(url) == INVOICES_URL
     }
 
 
@@ -87,6 +109,7 @@ async def test_sensors_count_this_year(
         "last_collections": "2026-06-12T03:42:10+00:00",
         "last_drop_off_points": "unknown",
         "last_recycling_centres": "2026-02-07T09:15:00+00:00",
+        "last_invoice_collections": "1234.56",
     }
     state = hass.states.get(
         "sensor.ecocito_mytown_ordures_menageres_collections_this_year"
@@ -101,7 +124,11 @@ async def test_sensors_without_activity(
     """Keep the totals for an account without any event, so it still refreshes."""
     mock_config_entry.add_to_hass(hass)
 
-    with patch.dict(PORTAL_COUNTS, clear=True), patch.dict(LAST_EVENTS, clear=True):
+    with (
+        patch.dict(PORTAL_COUNTS, clear=True),
+        patch.dict(LAST_EVENTS, clear=True),
+        patch.dict(PORTAL_INVOICES, clear=True),
+    ):
         assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
 
     assert _sensor_states(hass, mock_config_entry) == {
@@ -111,6 +138,7 @@ async def test_sensors_without_activity(
         "last_collections": "unknown",
         "last_drop_off_points": "unknown",
         "last_recycling_centres": "unknown",
+        "last_invoice_collections": "unknown",
     }
 
 
@@ -302,7 +330,7 @@ async def test_setup_rejected_credentials(
     hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
 ) -> None:
     """Start reauthentication when the portal sends back to the login page."""
-    mock_portal(status=302, headers={"Location": "/Usager/Profil/Connexion"})
+    mock_portal(**REJECTED)
     mock_config_entry.add_to_hass(hass)
 
     await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -322,3 +350,174 @@ async def test_setup_portal_unreachable(
     await hass.config_entries.async_setup(mock_config_entry.entry_id)
 
     assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_last_invoice_sensor(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Show the latest invoice, here of last year, and its period only."""
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    state = hass.states.get("sensor.ecocito_mytown_last_invoice")
+    assert state is not None
+    assert state.state == "1234.56"
+    assert state.attributes["period"] == "2025 - 2nd semestre"
+    assert state.attributes["device_class"] == "monetary"
+    assert state.attributes["unit_of_measurement"] == "EUR"
+    assert INVOICE_NUMBER not in str(state.as_dict())
+    assert INVOICE_ID not in str(state.as_dict())
+
+
+async def test_invoice_history_stops_before_any_activity(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_portal: MockPortal,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Read every year with events, then go on to the first without invoices."""
+    mock_config_entry.add_to_hass(hass)
+    active_from_2024 = {("collections", 2024, -1): [1] * 12}
+    with patch.dict(PORTAL_COUNTS, active_from_2024):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    # Events go back to 2023, where only the recycling centres have some.
+    assert _requested_invoices(aioclient_mock) == {
+        (invoice_type, year) for invoice_type in (1, 2) for year in range(2022, 2027)
+    }
+
+
+async def test_invoices_billed_the_year_after(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    mock_portal: MockPortal,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Find past invoices when neither this year nor the last is billed yet."""
+    freezer.move_to("2027-01-02T10:00:00+00:00")
+    mock_config_entry.add_to_hass(hass)
+
+    with patch.dict(PORTAL_COUNTS, clear=True):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    states = _sensor_states(hass, mock_config_entry)
+    assert states["last_invoice_collections"] == "1234.56"
+
+
+async def test_refresh_reads_invoices_of_two_years(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_portal: MockPortal,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Update last year's cost with an invoice issued this year."""
+    await hass.config.async_set_time_zone("UTC")
+    mock_config_entry.add_to_hass(hass)
+    late = PORTAL_INVOICES[2, 2025]
+    with patch.dict(PORTAL_INVOICES, {(2, 2025): late[1:]}):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    states = _sensor_states(hass, mock_config_entry)
+    assert states["last_invoice_collections"] == "80.05"
+
+    mock_portal()
+    await mock_config_entry.runtime_data.async_refresh()
+
+    assert _requested_invoices(aioclient_mock) == {
+        (1, 2025),
+        (1, 2026),
+        (2, 2025),
+        (2, 2026),
+    }
+    states = _sensor_states(hass, mock_config_entry)
+    assert states["last_invoice_collections"] == "1234.56"
+
+
+async def test_recycling_centre_invoices(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Add the recycling centre sensor and statistics once there is an invoice."""
+    await hass.config.async_set_time_zone("UTC")
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    assert "last_invoice_recycling_centres" not in _sensor_states(
+        hass, mock_config_entry
+    )
+
+    with patch.dict(
+        PORTAL_INVOICES, {(1, 2026): [Invoice(Decimal("15.30"), "2026 - Année")]}
+    ):
+        await mock_config_entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+
+    states = _sensor_states(hass, mock_config_entry)
+    assert states["last_invoice_recycling_centres"] == "15.30"
+
+
+async def test_recycling_centre_invoice_after_a_gap(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Find an old invoice behind years without any, while there are events."""
+    mock_config_entry.add_to_hass(hass)
+    active_from_2024 = {("collections", 2024, -1): [1] * 12}
+    with (
+        patch.dict(PORTAL_COUNTS, active_from_2024),
+        patch.dict(PORTAL_INVOICES, CENTRE_INVOICES),
+    ):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    states = _sensor_states(hass, mock_config_entry)
+    assert states["last_invoice_recycling_centres"] == "15.30"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"status": 404},
+        {"exc": aiohttp.ClientConnectionError()},
+        {"text": "<html></html>", "headers": {"Content-Type": "text/html"}},
+        # Only the invoices are refused: the session is valid.
+        REJECTED,
+    ],
+)
+async def test_unreadable_invoices_keep_the_other_sensors(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    mock_portal: MockPortal,
+    mock_config_entry: MockConfigEntry,
+    response: dict[str, object],
+) -> None:
+    """Lose only the invoice sensors, say it once, and recover."""
+    mock_portal(invoices=response)
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    coordinator = mock_config_entry.runtime_data
+    await coordinator.async_refresh()
+
+    states = _sensor_states(hass, mock_config_entry)
+    assert states.pop("last_invoice_collections") == "unavailable"
+    assert states["collections_all"] == "10"
+    assert "unavailable" not in states.values()
+    assert caplog.text.count("Cannot read the collections invoices") == 1
+    assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
+
+    mock_portal()
+    await coordinator.async_refresh()
+
+    states = _sensor_states(hass, mock_config_entry)
+    assert states["last_invoice_collections"] == "1234.56"
+    assert min(coordinator.data.invoices["collections"]) == 2024
+    assert "The collections invoices can be read again" in caplog.text
+
+
+async def test_expired_password_after_setup(
+    hass: HomeAssistant, mock_portal: MockPortal, mock_config_entry: MockConfigEntry
+) -> None:
+    """Start reauthentication when every page, invoices included, is refused."""
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    mock_portal(**REJECTED)
+    await mock_config_entry.runtime_data.async_refresh()
+
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [flow["context"]["source"] for flow in flows] == [SOURCE_REAUTH]

@@ -62,6 +62,22 @@
       },
       "last_recycling_centres": {
         "name": "Last recycling centre visit"
+      },
+      "last_invoice_collections": {
+        "name": "Last invoice",
+        "state_attributes": {
+          "period": {
+            "name": "Billed period"
+          }
+        }
+      },
+      "last_invoice_recycling_centres": {
+        "name": "Last recycling centre invoice",
+        "state_attributes": {
+          "period": {
+            "name": "Billed period"
+          }
+        }
       }
     }
   },

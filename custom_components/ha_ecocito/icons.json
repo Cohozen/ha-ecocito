@@ -15,6 +15,12 @@
       },
       "recycling_centres": {
         "default": "mdi:warehouse"
+      },
+      "last_invoice_collections": {
+        "default": "mdi:receipt-text"
+      },
+      "last_invoice_recycling_centres": {
+        "default": "mdi:receipt-text"
       }
     }
   }

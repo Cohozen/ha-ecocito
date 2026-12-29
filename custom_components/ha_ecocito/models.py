@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .api import ALL_MATERIALS
+from .invoice import Invoice
 
 # A statistics kind of the portal and a material id, or ALL_MATERIALS.
 type Series = tuple[str, int]
@@ -28,6 +29,10 @@ class EcocitoData:
     history: dict[Series, dict[int, list[int]]]
     # Date of the latest event by kind, None when there is none.
     last_events: dict[str, datetime | None]
+    # Invoices by kind then by billed year, newest first. A kind that could not
+    # be read is missing here and has its error type in invoice_errors.
+    invoices: dict[str, dict[int, list[Invoice]]]
+    invoice_errors: dict[str, str]
 
     def active_series(self) -> list[Series]:
         """Return the series with at least one event in their history."""
@@ -40,3 +45,13 @@ class EcocitoData:
     def current_year_total(self, series: Series) -> int:
         """Return the number of events of a series this year."""
         return sum(self.history.get(series, {}).get(self.year, []))
+
+    def latest_invoice(self, kind: str) -> Invoice | None:
+        """Return the invoice of the latest billed period, None without any."""
+        years = self.invoices[kind]
+        billed = [year for year, invoices in years.items() if invoices]
+        return years[max(billed)][0] if billed else None
+
+    def billed_kinds(self) -> list[str]:
+        """Return the kinds with at least one invoice."""
+        return [kind for kind in self.invoices if self.latest_invoice(kind)]
