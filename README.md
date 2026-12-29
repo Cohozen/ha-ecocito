@@ -52,11 +52,21 @@ Pour l'afficher, ajoutez une carte **Graphique de statistiques** et choisissez l
 
 Les statistiques sont mensuelles : l'historique ne garde pas la date exacte de chaque levée.
 
+### Poids et coût
+
+Le poids et le coût des passages en déchèterie n'ont pas de capteur. Sur le portail testé, le poids vaut toujours 1 tonne et le coût toujours 0 €, quel que soit le passage. Si votre portail affiche de vraies valeurs, ouvrez un ticket avec un export de diagnostics.
+
+### Diagnostics
+
+**Paramètres → Appareils et services → Ecocito**, puis **Télécharger les diagnostics** dans le menu du compte. Le fichier contient les types de déchets, les nombres mensuels, les dates des derniers événements, ainsi que la date, les quantités et les montants des 20 derniers passages en déchèterie.
+
+Il ne contient ni le nom du portail, ni l'adresse e-mail, ni le mot de passe, ni les numéros de badge, ni les lieux.
+
 ## Confidentialité
 
 L'intégration ne contacte que `https://<portail>.ecocito.com`. Les identifiants sont stockés par Home Assistant dans sa configuration locale et ne sont envoyés à aucun autre service.
 
-Si vous ouvrez un ticket, ne joignez ni identifiants, ni export HAR, ni capture contenant votre adresse ou vos numéros de badge.
+Si vous ouvrez un ticket, joignez l'export de diagnostics, mais ni identifiants, ni export HAR, ni capture contenant votre adresse ou vos numéros de badge.
 
 ## Développement
 
