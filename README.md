@@ -9,11 +9,8 @@ Intégration personnalisée [Home Assistant](https://www.home-assistant.io/) pou
 
 ### Avec HACS
 
-En attendant l'inclusion dans le catalogue par défaut :
-
-1. Dans HACS, ouvrez le menu ⋮ puis **Dépôts personnalisés**.
-2. Ajoutez `https://github.com/Cohozen/ha-ecocito` avec le type **Intégration**.
-3. Installez **Ecocito**, puis redémarrez Home Assistant.
+1. Dans HACS, recherchez **Ecocito**.
+2. Téléchargez l'intégration, puis redémarrez Home Assistant.
 
 ### Manuellement
 
