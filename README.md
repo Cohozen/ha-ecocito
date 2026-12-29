@@ -9,7 +9,9 @@ Intégration personnalisée [Home Assistant](https://www.home-assistant.io/) pou
 
 ### Avec HACS
 
-1. Dans HACS, recherchez **Ecocito**.
+[![Ouvrir le dépôt Ecocito dans HACS sur votre Home Assistant.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Cohozen&repository=ha-ecocito&category=integration)
+
+1. Cliquez sur le bouton ci-dessus, ou recherchez **Ecocito** dans HACS.
 2. Téléchargez l'intégration, puis redémarrez Home Assistant.
 
 ### Manuellement
@@ -18,7 +20,9 @@ Copiez le dossier `custom_components/ha_ecocito` dans le dossier `custom_compone
 
 ## Configuration
 
-**Paramètres → Appareils et services → Ajouter une intégration → Ecocito**, puis renseignez :
+[![Ajouter l'intégration Ecocito à votre Home Assistant.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ha_ecocito)
+
+Cliquez sur le bouton ci-dessus, ou allez dans **Paramètres → Appareils et services → Ajouter une intégration → Ecocito**, puis renseignez :
 
 | Champ | Description |
 | --- | --- |
