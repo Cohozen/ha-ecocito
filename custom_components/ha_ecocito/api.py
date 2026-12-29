@@ -176,12 +176,12 @@ def parse_invoices(page: str, invoice_type: int) -> list[Invoice]:
 def _parse_invoice(article: str) -> Invoice:
     amount = _INVOICE_AMOUNT.search(article)
     period = _INVOICE_PERIOD.search(article)
-    if amount is None or period is None or not period.group(1).strip():
+    if amount is None or period is None:
         raise EcocitoError("Unexpected invoice list: missing amount or period")
-    return Invoice(
-        amount=parse_amount(html.unescape(amount.group(1))),
-        period=html.unescape(period.group(1)).strip(),
-    )
+    label = html.unescape(period.group(1)).strip()
+    if not label:
+        raise EcocitoError("Unexpected invoice list: empty period")
+    return Invoice(amount=parse_amount(html.unescape(amount.group(1))), period=label)
 
 
 class EcocitoClient:

@@ -240,6 +240,7 @@ INVOICES_2025 = invoice_page(2, PORTAL_INVOICES[2, 2025])
         INVOICES_2025.replace('id="sous-titre-1"', 'id="montant"', 1),
         INVOICES_2025.replace('id="sous-titre-2"', 'id="periode"', 1),
         INVOICES_2025.replace("2025 - 2nd semestre", " "),
+        INVOICES_2025.replace("2025 - 2nd semestre", "&nbsp;"),
         INVOICES_2025.replace("€", "$"),
         INVOICES_2025.replace("</article>", "", 1),
         INVOICES_2025.replace("</article>", ""),
