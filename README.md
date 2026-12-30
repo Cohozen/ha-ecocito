@@ -77,6 +77,44 @@ Le poids et le coût des passages en déchèterie n'ont pas de capteur. Sur le p
 
 Il ne contient ni le nom du portail, ni l'adresse e-mail, ni le mot de passe, ni les numéros de badge, ni les lieux, ni les dates exactes, ni les numéros et montants des factures.
 
+## Calendrier de collecte
+
+L'intégration ne donne pas les prochains jours de collecte : sur le portail testé, ils ne figurent que dans un calendrier PDF publié par la collectivité. Le **Calendrier local** de Home Assistant permet de les saisir une fois par an et d'envoyer un rappel.
+
+### Créer le calendrier
+
+[![Ajouter un calendrier local à votre Home Assistant.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=local_calendar)
+
+1. Cliquez sur le bouton ci-dessus, ou allez dans **Paramètres → Appareils et services → Ajouter une intégration → Calendrier local**, puis nommez le calendrier `Collecte des déchets`.
+2. Dans la page **Calendrier**, ajoutez un événement sur **toute la journée** à la date du premier passage. Donnez-lui le nom des bacs à sortir, par exemple `Bac jaune` : le rappel le reprend.
+3. Réglez la répétition, par exemple toutes les 2 semaines, jusqu'à la fin du calendrier de votre collectivité.
+4. Déplacez les passages décalés par un jour férié, en ne modifiant que l'occurrence concernée.
+
+Si les bacs ne sont pas collectés aux mêmes dates, créez un événement répété pour chacun.
+
+### Recevoir un rappel la veille
+
+Créez une automatisation, puis collez ce contenu avec **⋮ → Modifier en YAML**. Remplacez `notify.mobile_app_mon_telephone` par l'action de notification de votre téléphone, et vérifiez l'identifiant du calendrier.
+
+```yaml
+alias: Rappel collecte des déchets
+description: Notification la veille au soir de chaque passage
+mode: single
+triggers:
+  - trigger: calendar
+    entity_id: calendar.collecte_des_dechets
+    event: start
+    offset: "-05:00:00"
+conditions: []
+actions:
+  - action: notify.mobile_app_mon_telephone
+    data:
+      title: Bacs à sortir ce soir
+      message: "Passage demain : {{ trigger.calendar_event.summary }}"
+```
+
+Un événement sur toute la journée commence à minuit : `-05:00:00` envoie le rappel à 19 h la veille.
+
 ## Confidentialité
 
 L'intégration ne contacte que `https://<portail>.ecocito.com`. Les identifiants sont stockés par Home Assistant dans sa configuration locale et ne sont envoyés à aucun autre service.
