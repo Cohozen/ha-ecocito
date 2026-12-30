@@ -2,8 +2,7 @@
 
 Intégration personnalisée [Home Assistant](https://www.home-assistant.io/) pour le portail usager [Ecocito](https://www.ecocito.com/), utilisé par de nombreuses collectivités françaises pour la gestion des déchets : levées de bacs, apports en points d'apport volontaire, passages en déchèterie, équipements, factures.
 
-> [!WARNING]
-> Projet en début de développement : les statistiques de levées et d'apports et les factures sont lues. Les équipements ne le sont pas encore.
+L'intégration lit les levées, les apports, les passages en déchèterie et les factures. Elle ne lit pas les équipements (bacs et badges).
 
 ## Installation
 
